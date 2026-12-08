@@ -82,10 +82,13 @@ export function setKickoffFormation(state, kickTeam) {
   for (const pl of state.players) {
     const dir = attackDirFor(state.half, pl.team);
     // Own half is the side opposite the attacking direction. Anchors
-    // past halfway (the MF at 0.52) step back behind the line.
+    // past halfway (the MF at 0.52) step well back behind the line:
+    // a kickoff set is not a wall of opponents breathing on the
+    // kicker — the team taking kickoff gets the same breathing room
+    // a console football game gives at the center spot.
     let x = pl.hx;
-    if (dir > 0) x = Math.min(x, CENTER_X - 14);
-    else x = Math.max(x, CENTER_X + 14);
+    if (dir > 0) x = Math.min(x, CENTER_X - 95);
+    else x = Math.max(x, CENTER_X + 95);
     pl.x = x;
     pl.y = pl.hy;
     pl.vx = 0; pl.vy = 0;
@@ -161,6 +164,9 @@ export function updateCeremony(state, dt) {
     };
     state.ceremony = null;
     state.deadBall = false;
+    // The press waits a beat after the whistle (ai.js counts it down):
+    // kickoff is a chance to build, not an instant ambush.
+    state.pressReact = 0.85;
     state.banner = {
       text: tr('banner.go'), sub: '', t: GO_BEAT, color: '#15803D',
     };

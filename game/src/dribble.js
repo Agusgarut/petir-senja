@@ -8,9 +8,9 @@
 // loose touch first can steal it and a sharp turn can leave it
 // behind. Standing still, the ball settles at the carrier's feet.
 
-const COLLECT_RADIUS = 25;
-const REST_RADIUS = 52;
-const LOSE_RADIUS = 104;
+const COLLECT_RADIUS = 21;
+const REST_RADIUS = 56;
+const LOSE_RADIUS = 88;
 const STILL_SPEED = 26;
 
 export function ballWithinReach(ball, carrier, reach = 52) {
@@ -81,19 +81,24 @@ function knockAhead(ball, carrier, touch, speed) {
   // a jog touch stays within a stride of the boots, and even a
   // sprint touch is collectable without a lunge — control first,
   // ground second. Sprinting still separates clearly further.
-  const lead = sprinting ? 176 : 88;
+  // Close control, console-style: small frequent touches keep the
+  // ball inside one short stride at a jog, and even a sprint touch
+  // stays within reach of the next stride. The carrier's speed is
+  // matched, never chased — the ball is carried, not kicked ahead
+  // and fetched.
+  const lead = sprinting ? 100 : 50;
   // A firm correction toward the carrier's running lane pulls the
   // touch back onto his line after a cut, so a sharp turn keeps the
   // ball near instead of stranding it on the old line.
-  const laneX = carrier.x + ux * 22;
-  const laneY = carrier.y + uy * 22;
-  const corrX = (laneX - ball.x) * 1.5;
-  const corrY = (laneY - ball.y) * 1.5;
+  const laneX = carrier.x + ux * 19;
+  const laneY = carrier.y + uy * 19;
+  const corrX = (laneX - ball.x) * 2.1;
+  const corrY = (laneY - ball.y) * 2.1;
   ball.vx = ux * (speed + lead) + corrX;
   ball.vy = uy * (speed + lead) + corrY;
   ball.z = 0;
   ball.vz = 0;
-  touch.cooldown = sprinting ? 0.24 : 0.18;
+  touch.cooldown = sprinting ? 0.19 : 0.14;
   touch.count += 1;
   touch.lastLead = lead;
   touch.sprinting = sprinting;

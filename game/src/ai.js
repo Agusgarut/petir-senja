@@ -62,9 +62,30 @@ export function nearestToBall(players, team, ball) {
   return best;
 }
 
+// Console-football tempo: a change of possession is not a starting
+// pistol for the press. Defenders need a beat to read the new picture
+// before anyone engages, so the receiver can take his touch, look up
+// and choose. The same breath applies at every kickoff whistle.
+const PRESS_REACTION = 0.85;
+
+function tickPressReaction(state, dt) {
+  const ownerTeam = state.ball.owner ? state.ball.owner.team : null;
+  if (state.lastKickoff && state.pressKickoffSeen !== state.lastKickoff) {
+    state.pressKickoffSeen = state.lastKickoff;
+    state.pressReact = PRESS_REACTION;
+    state.pressOwnerTeam = ownerTeam;
+  } else if (ownerTeam && ownerTeam !== state.pressOwnerTeam) {
+    state.pressOwnerTeam = ownerTeam;
+    state.pressReact = PRESS_REACTION;
+  }
+  state.pressReact = Math.max(0, (state.pressReact || 0) - dt);
+  return state.pressReact > 0;
+}
+
 export function updateAI(state, dt) {
   const { players, ball } = state;
   const controlled = state.controlled;
+  state.pressHolding = tickPressReaction(state, dt);
   for (const pl of players) {
     if (pl === controlled) continue;
     pl.tackleCd = Math.max(0, pl.tackleCd - dt);
@@ -148,17 +169,35 @@ function updatePress(state, pl, dt) {
   const sorted = [...mates].sort((a, b) =>
     Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
   const rank = sorted.indexOf(pl);
-  // Real pressing is one or two men on the ball, never the whole team
-  // converging on the carrier. Extra pressers on the harder settings
-  // screen goal-side of him instead of piling on, and everyone else
-  // holds the shape.
-  if (rank < Math.min(2, pressN)) {
-    // Cut the carrier off: run at where he will be, not where he is.
-    // The old target (carrier + 0.08s of his velocity + a 3px nudge)
-    // trailed him forever when he sprinted away.
-    const ix = carrier.x + carrier.vx * 0.25;
-    const iy = carrier.y + carrier.vy * 0.25;
-    movePlayer(pl, ix, iy, dt, pl.stamina > 40);
+  // One man engages on the calmer settings; a second only joins on
+  // the hardest ones (pressN 3+). Everyone else screens or holds the
+  // formation shape — a team that keeps its distances, console-style,
+  // instead of five men collapsing onto the ball.
+  const engageN = pressN >= 3 ? 2 : 1;
+  if (rank < engageN && !state.pressHolding) {
+    // Jockey, do not glue: close down to a standoff on the goal side
+    // of the carrier and mirror him there, showing him away from
+    // goal. The pounce is saved for a heavy touch that separates
+    // from the boots — that is when a real defender steps in.
+    const gx = defendingGoalX(state.half, pl.team);
+    const dx = gx - carrier.x, dy = GOAL_Y - carrier.y;
+    const gd = Math.hypot(dx, dy) || 1;
+    const separation = Math.hypot(ball.x - carrier.x, ball.y - carrier.y);
+    const dist = Math.hypot(pl.x - carrier.x, pl.y - carrier.y);
+    if (separation > 34) {
+      const ix = carrier.x + carrier.vx * 0.18;
+      const iy = carrier.y + carrier.vy * 0.18;
+      movePlayer(pl, ix, iy, dt, dist > 120 && pl.stamina > 40);
+    } else {
+      const STANDOFF = 74;
+      const jx = carrier.x + (dx / gd) * STANDOFF + carrier.vx * 0.3;
+      const jy = carrier.y + (dy / gd) * STANDOFF + carrier.vy * 0.3;
+      // Sprint only while far away — or while restoring the standoff
+      // after the carrier has run at him. Holding the jockey distance
+      // he runs at jog pace, slower than a sprinting carrier, so pace
+      // is a genuine escape route instead of a treadmill.
+      movePlayer(pl, jx, jy, dt, (dist > 185 || dist < 58) && pl.stamina > 40);
+    }
   } else if (rank < pressN) {
     // Screen: goal-side of the carrier, close enough to step in,
     // far enough that the carrier still has one man to beat. Extra
@@ -166,10 +205,13 @@ function updatePress(state, pl, dt) {
     const gx = defendingGoalX(state.half, pl.team);
     const dx = gx - carrier.x, dy = GOAL_Y - carrier.y;
     const d = Math.hypot(dx, dy) || 1;
-    const side = rank % 2 === 0 ? 70 : -70;
-    const sx = carrier.x + (dx / d) * 150 - (dy / d) * side;
-    const sy = carrier.y + (dy / d) * 150 + (dx / d) * side;
-    movePlayer(pl, sx, sy, dt, false);
+    const side = rank % 2 === 0 ? 80 : -80;
+    const sx = carrier.x + (dx / d) * 190 - (dy / d) * side;
+    const sy = carrier.y + (dy / d) * 190 + (dx / d) * side;
+    // The screener keeps his lane at distance, sprinting only to
+    // restore it — he is cover, not a second man glued to the ball.
+    const sDist = Math.hypot(pl.x - carrier.x, pl.y - carrier.y);
+    movePlayer(pl, sx, sy, dt, sDist < 115 && pl.stamina > 40);
   } else {
     const [tx, ty] = shapeSpot(state, pl);
     movePlayer(pl, tx, ty, dt, false);
@@ -251,6 +293,9 @@ function updateKeeper(state, pl, dt) {
 
 function resolveTackles(state, dt) {
   const { ball, players } = state;
+  // No tackling during the reaction breath after a turnover or a
+  // kickoff: the new carrier always gets his first touch in peace.
+  if (state.pressHolding) return;
   if (!ball.owner || ball.owner === state.controlled) {
     // Opponents (and teammates) can tackle the carrier.
     if (!ball.owner) return;
