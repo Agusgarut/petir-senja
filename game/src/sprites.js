@@ -1,19 +1,28 @@
 // PETIR SENJA — sprites.js
 // One job: 2D anime player sprites as camera-facing billboards in the
-// 3D stadium. The artwork is original, generated for this game: FAJAR
-// the striker with spiky black hair and a gold headband, his
-// teammates, and RENO the keeper. Each sprite PNG was generated on a
-// flat magenta background; at load the background is keyed out and
-// the figure is auto-cropped to its own bounding box, so no rectangle
-// ever shows in the scene. Every sprite also ships pre-flipped, so a
+// 3D stadium. Outfielders wear generated six-frame run cycles (home
+// in a 3x2 sheet, away in a 6x1 strip) plus a neutral ready pose for
+// standing; keepers keep their stand/dive art. The artwork is
+// original, generated for this game: FAJAR the striker with spiky
+// black hair and a gold headband, his teammates, and RENO the keeper.
+// Each PNG was generated on a flat magenta background; at load the
+// background is keyed out and every frame is normalised onto a shared
+// baseline, so no rectangle ever shows and the feet do not jump
+// between stride poses. Every frame also ships pre-flipped, so a
 // player running left uses a mirrored texture instead of a negative
 // scale (three.js sprites do not mirror cleanly that way).
 
 import * as THREE from '../vendor/three.module.min.js';
 
+export const RUN_FRAME_COUNT = 6;
+
+const SHEETS = {
+  homeCycle: { src: 'assets/sprite-home-cycle.png', cols: 3, rows: 2 },
+  awayCycle: { src: 'assets/sprite-away-cycle.png', cols: 6, rows: 1 },
+  readyPoses: { src: 'assets/sprite-ready-poses.png', cols: 2, rows: 1 },
+};
+
 const FILES = {
-  home: 'assets/sprite-home-run.png',
-  away: 'assets/sprite-away-run.png',
   gkDive: 'assets/sprite-keeper-dive.png',
   gkStand: 'assets/sprite-keeper-stand.png',
   gkGold: 'assets/sprite-keeper-stand-gold.png',
@@ -61,7 +70,7 @@ function colourDist(a, b) {
 // transparent one: that is fringe, not figure. Every true figure
 // colour in these sprites sits 100+ away from the key, so no kit,
 // skin or boot pixel is ever eaten.
-function keyOut(img) {
+function keyOut(img, cropFigure = true) {
   const w = img.naturalWidth, h = img.naturalHeight;
   const src = document.createElement('canvas');
   src.width = w; src.height = h;
@@ -116,11 +125,21 @@ function keyOut(img) {
   // background. A bright magenta pixel (r > 180) would still count:
   // the generated backgrounds are all bright magenta, so a bright
   // leftover would mean real leakage.
+  // One last sweep for isolated bright key-colour specks trapped in a
+  // narrow enclosed gap. None of the kits use bright magenta, so a
+  // pixel this close to the sampled background is leakage by definition.
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] > 200 && px[i] > 180
+      && colourDist([px[i], px[i + 1], px[i + 2]], key) < 90) {
+      px[i + 3] = 0;
+    }
+  }
   let left = 0;
   for (let i = 0; i < px.length; i += 4) {
     if (px[i + 3] > 200 && px[i] > 180 && colourDist([px[i], px[i + 1], px[i + 2]], key) < 90) left++;
   }
   g.putImageData(data, 0, 0);
+  if (!cropFigure) return { canvas: src, w, h, aspect: w / h, left };
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -163,6 +182,83 @@ function texturesFor(cropped) {
   return { tex, texFlip, w: cropped.w, h: cropped.h, aspect: cropped.aspect };
 }
 
+function frameBounds(canvas, sx, sy, sw, sh) {
+  const g = canvas.getContext('2d');
+  const px = g.getImageData(sx, sy, sw, sh).data;
+  let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+  for (let y = 0; y < sh; y++) {
+    for (let x = 0; x < sw; x++) {
+      if (px[(y * sw + x) * 4 + 3] <= 12) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  if (x1 < 0) return { x: 0, y: 0, w: sw, h: sh, bottom: sh - 1 };
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, bottom: y1 };
+}
+
+// Slice a keyed sheet into frames on one shared canvas size. Each
+// figure keeps its generated scale; frames are centred horizontally
+// and aligned by their lowest boot, so cycling poses moves the legs
+// without the whole body sliding or changing height.
+function sliceSheet(keyed, cols, rows) {
+  const cellW = Math.floor(keyed.w / cols);
+  const cellH = Math.floor(keyed.h / rows);
+  const cells = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const sx = col * cellW;
+      const sy = row * cellH;
+      cells.push({ sx, sy, bounds: frameBounds(keyed.canvas, sx, sy, cellW, cellH) });
+    }
+  }
+  const frameW = Math.max(...cells.map((c) => c.bounds.w)) + 12;
+  const frameH = Math.max(...cells.map((c) => c.bounds.h)) + 12;
+  return cells.map(({ sx, sy, bounds }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = frameW;
+    canvas.height = frameH;
+    const g = canvas.getContext('2d');
+    const dx = Math.round((frameW - bounds.w) / 2);
+    const dy = frameH - 6 - bounds.h;
+    g.drawImage(
+      keyed.canvas,
+      sx + bounds.x, sy + bounds.y, bounds.w, bounds.h,
+      dx, dy, bounds.w, bounds.h,
+    );
+    return {
+      ...texturesFor({ canvas, w: frameW, h: frameH, aspect: frameW / frameH }),
+      left: 0,
+    };
+  });
+}
+
+function loadSheet(key) {
+  const spec = SHEETS[key];
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const keyed = keyOut(img, false);
+        const frames = sliceSheet(keyed, spec.cols, spec.rows);
+        SPRITES[key] = {
+          frames,
+          frameCount: frames.length,
+          w: frames[0].w,
+          h: frames[0].h,
+          aspect: frames[0].aspect,
+          left: keyed.left,
+        };
+        resolve(true);
+      } catch (e) { resolve(false); }
+    };
+    img.onerror = () => resolve(false);
+    img.src = spec.src;
+  });
+}
+
 function loadOne(key) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -178,15 +274,22 @@ function loadOne(key) {
   });
 }
 
-// Load all five sprites, key out their magenta, crop to the figures.
-// A 6s race keeps a missing file from ever hanging the boot: the game
-// starts with the toon players instead, exactly like v8. On success
-// the window flags tell the verify harness the keying worked (0
-// magenta pixels left) and which sprite is which.
+// Load the run-cycle/ready sheets and keeper sprites, key out their
+// magenta, and slice the sheets into aligned frames. A 6s race keeps
+// a missing file from ever hanging the boot: the game starts with
+// the toon players instead, exactly like v8. On success the window
+// flags tell the verify harness the keying worked (0 magenta pixels
+// left) and which sprite is which.
 export async function loadSprites() {
-  const keys = Object.keys(FILES);
+  const sheetKeys = Object.keys(SHEETS);
+  const fileKeys = Object.keys(FILES);
+  const keys = [...sheetKeys, ...fileKeys];
+  const jobs = [
+    ...sheetKeys.map(loadSheet),
+    ...fileKeys.map(loadOne),
+  ];
   const done = await Promise.race([
-    Promise.all(keys.map(loadOne)),
+    Promise.all(jobs),
     new Promise((r) => setTimeout(() => r(keys.map(() => false)), 6000)),
   ]);
   const ok = keys.filter((k, i) => done[i] && SPRITES[k]);
@@ -198,32 +301,55 @@ export async function loadSprites() {
   return spritesReady;
 }
 
-// Which sprite a player wears. A diving keeper gets the horizontal
-// dive figure (green — RENO dives in the green dive art; a home
-// keeper diving would wear it too, a brief colour swap the play
+// Which art a player wears this frame. A diving keeper gets the
+// horizontal dive figure (green — RENO dives in the green dive art; a
+// home keeper diving would wear it too, a brief colour swap the play
 // never lingers on). A standing keeper gets his own kit: gold for
-// the home keeper, green for the away one. Outfielders run in their
-// team sprite.
-export function spriteKeyFor(pl) {
+// the home keeper, green for the away one. Outfielders wear their
+// team's six-frame run cycle while moving and the neutral ready pose
+// while standing, so nobody freezes mid-stride at a restart.
+export function spriteKeyFor(pl, frame = 0, moving = true) {
   if (pl.role === 'GK') {
     if (pl.dive > 0) return 'gkDive';
     return pl.team === 'home' ? 'gkGold' : 'gkStand';
   }
-  return pl.team === 'home' ? 'home' : 'away';
+  if (!moving) return pl.team === 'home' ? 'homeReady' : 'awayReady';
+  const cycle = pl.team === 'home' ? 'homeCycle' : 'awayCycle';
+  return `${cycle}${((frame % RUN_FRAME_COUNT) + RUN_FRAME_COUNT) % RUN_FRAME_COUNT}`;
 }
 
-// Per-sprite report for the harness: ready, cropped size, aspect,
-// and leftover magenta pixels. The run sprites are tall (~0.5
-// aspect); the dive sprite is wide (~1.5).
+export function spriteArtFor(pl, frame = 0, moving = true) {
+  if (pl.role === 'GK') return SPRITES[spriteKeyFor(pl, frame, moving)] || null;
+  if (!moving) {
+    const ready = SPRITES.readyPoses;
+    return ready ? ready.frames[pl.team === 'home' ? 0 : 1] : null;
+  }
+  const sheet = SPRITES[pl.team === 'home' ? 'homeCycle' : 'awayCycle'];
+  if (!sheet) return null;
+  const idx = ((frame % RUN_FRAME_COUNT) + RUN_FRAME_COUNT) % RUN_FRAME_COUNT;
+  return sheet.frames[idx] || null;
+}
+
+// Per-sprite report for the harness: ready, frame count, cropped
+// size, aspect, and leftover magenta pixels. The run cycles and the
+// ready sheet report their sliced frame counts; keeper art is single.
 export function spriteDebug() {
   const out = {};
-  for (const k of Object.keys(FILES)) {
+  for (const k of [...Object.keys(SHEETS), ...Object.keys(FILES)]) {
     const s = SPRITES[k];
     out[k] = s
-      ? { ready: true, w: s.w, h: s.h, aspect: +s.aspect.toFixed(2), left: s.left }
+      ? {
+        ready: true,
+        frames: s.frameCount || 1,
+        w: s.w,
+        h: s.h,
+        aspect: +s.aspect.toFixed(2),
+        left: s.left,
+      }
       : { ready: false };
   }
   out.ready = spritesReady;
   out.magentaLeft = spriteMagentaLeft;
+  out.runFrames = RUN_FRAME_COUNT;
   return out;
 }

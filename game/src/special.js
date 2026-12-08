@@ -3,10 +3,13 @@
 // When the meter is full, the shooter freezes the match for a manga beat:
 // three slanted panels, halftone dots, speed lines, a close-up face and a
 // giant shout — then the ball rockets at the goal with a light trail.
+// The rocket leaves from the ball's real touch position, not from a
+// point glued to the shooter's boots.
 
 import { GOAL_Y, TUNE, W, H, attackingGoalX } from './config.js';
 import { FONT } from './fonts.js';
 import { kickBall } from './ball.js';
+import { noteBallFlight } from './matchFx.js';
 
 export function triggerSpecial(state, shooter) {
   if (state.meter[shooter.team] < 100 || state.special) return false;
@@ -29,7 +32,8 @@ export function updateSpecial(state, dt) {
     // the swap the PETIR turns around with everyone else.
     const gx = attackingGoalX(state.half, s.shooter.team);
     const aimY = GOAL_Y + (Math.random() - 0.5) * 60;
-    kickBall(state.ball, s.shooter.x, s.shooter.y, gx, aimY, TUNE.specialSpeed, 200);
+    noteBallFlight(state, 'special', s.shooter, gx, aimY, TUNE.specialSpeed);
+    kickBall(state.ball, state.ball.x, state.ball.y, gx, aimY, TUNE.specialSpeed, 200);
     state.ball.specialShot = true; // the keeper reacts late and slow to it
     state.ball.lastTouch = s.shooter.team;
     state.stats.shots[s.shooter.team] += 1;

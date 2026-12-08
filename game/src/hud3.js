@@ -6,7 +6,7 @@
 // code (faces from art.js, the generated artwork). Title and FULL TIME screens stay in hud.js;
 // this file only draws the live match frame.
 
-import { W, H, TEAMS } from './config.js';
+import { W, H, PITCH, TEAMS } from './config.js';
 import { FONT, heavyMono, screamText } from './fonts.js';
 import { tr } from './i18n.js';
 import { gameClock } from './hud.js';
@@ -46,7 +46,7 @@ function drawScoreboard(ctx, state) {
   ctx.textAlign = 'left';
   ctx.fillText(TEAMS.home.name, 22, 30);
   ctx.textAlign = 'right';
-  ctx.fillText(TEAMS.away.name, 548, 30);
+  ctx.fillText(state.opponent ? state.opponent.name : TEAMS.away.name, 548, 30);
   // Black score block.
   ctx.fillStyle = INK;
   ctx.fillRect(238, 10, 108, 42);
@@ -110,7 +110,10 @@ function drawGauge(ctx, state) {
   ctx.fillStyle = '#FFFFFF';
   ctx.font = FONT.sans(10);
   ctx.textAlign = 'left';
-  ctx.fillText(tr('hud.gaugeAway'), ax, ay - 2);
+  ctx.fillText(
+    `${tr('hud.gauge')} ${state.opponent ? state.opponent.name : TEAMS.away.name}`,
+    ax, ay - 2,
+  );
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(ax, ay, aw, ah);
   ctx.fillStyle = '#2563EB';
@@ -249,6 +252,14 @@ function drawActionBar(ctx, state) {
   const deniedFlash = !!(state.denied && state.denied.t > 0)
     && Math.floor(state.denied.t * 10) % 2 === 0;
   const labels = tr('hud.actions');
+  const liveLabels = tr('hud.live');
+  const s = state.stats;
+  const liveValues = [
+    `${s.possession.home}%`,
+    `${s.passes.home} - ${s.passes.away}`,
+    `${s.shots.home} - ${s.shots.away}`,
+    `${s.tackles.home} - ${s.tackles.away}`,
+  ];
   ACTIONS.forEach((a, i) => {
     const x = 20 + i * (pw + gap);
     ctx.save();
@@ -290,21 +301,30 @@ function drawActionBar(ctx, state) {
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    fitLabel(ctx, `${a.key} ${labels[i].name}`, pw - 130, 21);
-    ctx.fillText(`${a.key} ${labels[i].name}`, x + 14, y0 + 34);
-    ctx.font = FONT.sans(15);
+    fitLabel(ctx, `${a.key} ${labels[i].name}`, pw - 130, 20);
+    ctx.fillText(`${a.key} ${labels[i].name}`, x + 14, y0 + 25);
+    ctx.font = FONT.sans(13);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.fillText(labels[i].hint, x + 14, y0 + 47);
+    // Every panel carries a live number, not just a control reminder:
+    // possession, passes, shots and tackles update with the match.
+    ctx.fillStyle = '#FFD23F';
+    ctx.font = FONT.sans(17);
+    ctx.fillText(liveValues[i], x + 14, y0 + 72);
+    const valueW = ctx.measureText(liveValues[i]).width;
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(labels[i].hint, x + 14, y0 + 64);
+    ctx.font = FONT.sans(10);
+    ctx.fillText(liveLabels[i], x + 22 + valueW, y0 + 72);
     if (a.special) {
       // Charge bar along the panel's bottom edge.
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
-      ctx.fillRect(x + 14, y0 + ph - 16, pw - 140, 7);
+      ctx.fillRect(x + 14, y0 + ph - 10, pw - 140, 6);
       ctx.fillStyle = ready ? '#FFD23F' : '#38BDF8';
-      ctx.fillRect(x + 14, y0 + ph - 16, (pw - 140) * Math.max(0, Math.min(1, state.meter.home / 100)), 7);
+      ctx.fillRect(x + 14, y0 + ph - 10, (pw - 140) * Math.max(0, Math.min(1, state.meter.home / 100)), 6);
       if (ready) {
         ctx.fillStyle = '#FFD23F';
-        ctx.font = FONT.sans(14);
-        ctx.fillText(tr('hud.readyShort'), x + 14, y0 + ph - 26);
+        ctx.font = FONT.sans(13);
+        ctx.fillText(tr('hud.readyShort'), x + 150, y0 + 47);
       }
     }
     ctx.restore();
@@ -323,7 +343,10 @@ function drawStamina(ctx, state) {
   ctx.font = FONT.stencil(11);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`${tr('hud.stamina')}  ${pl.name} #${pl.num}`, x, y - 4);
+  ctx.fillText(
+    `${tr('hud.stamina')}  ${pl.name} #${pl.num}  ${Math.round(pl.stamina)}%`,
+    x, y - 4,
+  );
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = pl.stamina > 30 ? '#4ADE80' : '#F43F5E';
@@ -331,6 +354,53 @@ function drawStamina(ctx, state) {
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x, y, w, h);
+}
+
+function drawRadar(ctx, state) {
+  if (state.phase !== 'play') return;
+  const x = W - 196, y = H - 232, w = 176, h = 104;
+  ctx.save();
+  ctx.fillStyle = 'rgba(11,30,58,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const px = x + 10, py = y + 10, pw = w - 20, ph = h - 20;
+  ctx.fillStyle = '#2FA84F';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(px, py, pw, ph);
+  ctx.beginPath();
+  ctx.moveTo(px + pw / 2, py);
+  ctx.lineTo(px + pw / 2, py + ph);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(px + pw / 2, py + ph / 2, 13, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeRect(px, py + ph * 0.28, 18, ph * 0.44);
+  ctx.strokeRect(px + pw - 18, py + ph * 0.28, 18, ph * 0.44);
+  const mapX = (v) => px + ((v - PITCH.x) / PITCH.w) * pw;
+  const mapY = (v) => py + ((v - PITCH.y) / PITCH.h) * ph;
+  for (const pl of state.players) {
+    ctx.fillStyle = pl.team === 'home' ? '#F43F5E' : '#38BDF8';
+    ctx.strokeStyle = pl === state.controlled ? '#FFD23F' : '#101828';
+    ctx.lineWidth = pl === state.controlled ? 2.5 : 1;
+    ctx.beginPath();
+    ctx.arc(mapX(pl.x), mapY(pl.y), pl.role === 'GK' ? 3 : 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = '#101828';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(mapX(state.ball.x), mapY(state.ball.y), 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawBanner3(ctx, banner) {
@@ -373,6 +443,7 @@ export function drawMatchFrame(ctx, state) {
   // out of the way while it plays, or the two faces collide.
   if (!state.special) drawFacePanel(ctx, state);
   drawStamina(ctx, state);
+  drawRadar(ctx, state);
   drawActionBar(ctx, state);
   if (state.banner && state.banner.t > 0) drawBanner3(ctx, state.banner);
 }

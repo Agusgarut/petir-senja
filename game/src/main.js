@@ -6,6 +6,11 @@
 import { W, H, PITCH, GOAL_Y, TUNE, MATCH_REAL_SECONDS, DIFF, attackingGoalX } from './config.js';
 import { makePlayers, resetPositions, movePlayer, coastPlayer, applyFormation, applyFormationAndTeleport } from './players.js';
 import { makeBall, updateBall, checkOutOfPlay, kickBall } from './ball.js';
+import { claimBall, releaseBall, updateTouchDribble } from './dribble.js';
+import {
+  noteBallFlight, updateBallFlight,
+  noteGoalPresentation, clearGoalPresentation,
+} from './matchFx.js';
 import { updateAI, nearestToBall, bestPassTarget, passTo } from './ai.js';
 import { triggerSpecial, updateSpecial } from './special.js';
 import {
@@ -27,6 +32,10 @@ import { makeInput, moveVector, consumePress, clearPresses } from './input.js';
 import { ensureAudio, sfxKick, sfxWhistle, sfxCheer, sfxSpecial } from './audio.js';
 import { applyShotPreset, makeConfetti } from './shots.js';
 import { initStage, drawStage3D, refreshBoardTexts } from './stage3d.js';
+import {
+  loadSeason, resetSeason, nextLeagueFixture,
+  completeLeagueMatchday, clubById, leagueDebug,
+} from './league.js';
 
 // Two stacked canvases: #game is the WebGL canvas for the 3D stadium,
 // #hud sits on top of it (pointer-events none, so the mouse still reaches
@@ -43,6 +52,7 @@ const ctx = overlay.getContext('2d');
 export function newState() {
   const players = makePlayers();
   const ball = makeBall();
+  const league = loadSeason();
   return {
     phase: 'title', // title | play | tactics | fulltime
     half: 1, // 1 | 2 — home attacks right, then left after the swap
@@ -58,6 +68,9 @@ export function newState() {
     banner: null,
     special: null,
     specialFx: null,
+    flightFx: null, // pass/shot arc shown briefly by stage3d.js
+    goalCam: null, // low goal-camera beat during the goal ceremony
+    scorers: [], // { team, name, num, minute } for banner + full time
     confetti: null,
     shake: 0,
     deadBall: false, // set while a goal / dead-ball reset is pending, so the
@@ -72,7 +85,11 @@ export function newState() {
     // Title-menu picks, kept across restarts: mode 0 = LAGA CEPAT,
     // 1 = DERBY SENJA; diff 0 = MUDAH, 1 = NORMAL, 2 = LEGEND.
     menu: { mode: 0, diff: 1 },
-    mode: 'cepat', // 'cepat' | 'derby'
+    league,
+    leagueNext: nextLeagueFixture(league),
+    leagueApplied: false,
+    opponent: clubById('BDB'),
+    mode: 'cepat', // 'cepat' | 'derby' | 'liga'
     difficulty: 'normal', // 'mudah' | 'normal' | 'legend'
     formation: 0, // index into FORMATIONS
     mentality: 'seimbang', // 'bertahan' | 'seimbang' | 'menyerang'
@@ -100,6 +117,12 @@ window.__game = {
   start: () => startMatch(),
   setClock: (s) => { state.clock = s; },
   press: (k) => input.pressed.add(k.toLowerCase()),
+  league: () => leagueDebug(state.league),
+  resetLeague: () => {
+    state.league = resetSeason();
+    state.leagueNext = nextLeagueFixture(state.league);
+    return leagueDebug(state.league);
+  },
   lang: () => I18N.lang,
   setLang: (l) => { I18N.set(l); syncPageLang(); refreshBoardTexts(); },
   tr: (p) => tr(p),
@@ -135,8 +158,18 @@ function startMatch() {
   state.menu = keep.menu;
   state.formation = keep.formation;
   state.mentality = keep.mentality;
-  state.mode = state.menu.mode === 1 ? 'derby' : 'cepat';
+  state.mode = state.menu.mode === 2 ? 'liga'
+    : state.menu.mode === 1 ? 'derby' : 'cepat';
   state.difficulty = ['mudah', 'normal', 'legend'][state.menu.diff];
+  if (state.mode === 'liga') {
+    state.league = loadSeason();
+    if (state.league.completed) state.league = resetSeason();
+    state.leagueNext = nextLeagueFixture(state.league);
+    state.opponent = state.leagueNext
+      ? state.leagueNext.opponent : clubById('BDB');
+  } else {
+    state.opponent = clubById('BDB');
+  }
   // The picks really change the match: formation re-anchors the home
   // team, difficulty sets the away team's speed and pressers (DERBY
   // SENJA adds one more presser on top).
@@ -145,7 +178,8 @@ function startMatch() {
   for (const pl of state.players) {
     pl.speedMul = pl.team === 'away' ? d.speed : 1;
   }
-  state.pressCount = d.press + (state.mode === 'derby' ? 1 : 0);
+  state.pressCount = d.press + (state.mode === 'derby' ? 1 : 0)
+    + (state.mode === 'liga' && state.opponent.strength >= 78 ? 1 : 0);
   state.phase = 'play';
   // Match start gets the same ceremony as every restart: teams set in
   // their own halves, ball on the center spot, KICK OFF beat, whistle.
@@ -176,28 +210,53 @@ function endMatch() {
   state.stats.possession.home = Math.round((pt.home / tot) * 100);
   state.stats.possession.away = 100 - state.stats.possession.home;
   state.rating = matchRating(state);
+  if (state.mode === 'liga' && !state.leagueApplied) {
+    state.league = completeLeagueMatchday(
+      state.league, state.score.home, state.score.away,
+    );
+    state.leagueApplied = true;
+    state.leagueNext = nextLeagueFixture(state.league);
+  }
 }
 
 function doGoal(team) {
   state.deadBall = true;
   state.ball.vx = 0; state.ball.vy = 0; // the ball stays in the net
-  state.ball.owner = null;
+  releaseBall(state.ball);
   // Park the ball in the net it just crossed — whichever end that is
   // this half, the scoring team attacked it.
   const netX = attackingGoalX(state.half, team);
   state.ball.x = netX > PITCH.x + PITCH.w / 2 ? netX - 6 : netX + 6;
   state.score[team] += 1;
-  const scorer = team === 'home' ? 'ELANG SENJA' : 'BADAI BIRU';
+  // Credit the player who struck it. A deflection can leave lastPlayer
+  // on the other team, so fall back to the scoring outfielder nearest
+  // the net rather than naming the wrong man.
+  let scorer = state.ball.lastPlayer;
+  if (!scorer || scorer.team !== team || scorer.role === 'GK') {
+    scorer = state.players
+      .filter((p) => p.team === team && p.role !== 'GK')
+      .sort((a, b) => Math.hypot(a.x - state.ball.x, a.y - state.ball.y)
+        - Math.hypot(b.x - state.ball.x, b.y - state.ball.y))[0];
+  }
+  const minute = Math.min(90, Math.floor((state.clock / MATCH_REAL_SECONDS) * 90) + 1);
+  const teamName = team === 'home'
+    ? 'ELANG SENJA' : (state.opponent ? state.opponent.name : 'BADAI BIRU');
+  state.scorers.push({
+    team, name: scorer.name, num: scorer.num, minute,
+  });
+  noteGoalPresentation(state, team, scorer, netX, minute);
   state.banner = {
-    text: `GOOOL!  ${scorer}!`,
-    sub: `${state.score.home} — ${state.score.away}   •   ${tr('banner.goalSubMin')} ${gameClock(state)}`,
-    t: 1.8, color: team === 'home' ? '#E11D48' : '#2563EB',
+    text: `GOOOL!  ${scorer.name} #${scorer.num}  ${minute}'`,
+    sub: `${teamName}   •   ${state.score.home} — ${state.score.away}   •   ${tr('banner.goalSubMin')} ${gameClock(state)}`,
+    t: 2.6, color: team === 'home' ? '#E11D48' : '#2563EB',
   };
   state.confetti = makeConfetti();
   state.shake = 8;
   if (team === 'home') { crowdCheer(state.crowd, true); sfxCheer(); }
   else crowdGroan(state.crowd);
-  state.events.push({ type: 'goal', team, t: state.time });
+  state.events.push({
+    type: 'goal', team, scorer: scorer.name, minute, t: state.time,
+  });
   // The ceremony owns what happens next: banner beat with everyone
   // standing still, then the kickoff set at the center spot for the
   // conceding team, KICK OFF beat, whistle, live. No timers to go
@@ -226,7 +285,7 @@ function restartAfterDeadBall(kind) {
     ball.x = ball.x > PITCH.x + PITCH.w / 2 ? PITCH.x + PITCH.w - 30 : PITCH.x + 30;
     ball.y = ball.y < GOAL_Y ? PITCH.y + 30 : PITCH.y + PITCH.h - 30;
   }
-  ball.vx = 0; ball.vy = 0; ball.owner = null;
+  ball.vx = 0; ball.vy = 0; releaseBall(ball);
   state.controlled = state.players.find((p) => p.team === 'home' && p.role === 'FW');
   state.deadBall = false; // the ball is back inside the pitch
 }
@@ -255,16 +314,14 @@ function controlledActs(dt) {
   const ballSpeed = Math.hypot(ball.vx, ball.vy);
   if (!ball.owner && ballSpeed < 520
     && Math.hypot(ball.x - pl.x, ball.y - pl.y) < 26) {
-    ball.owner = pl;
-    ball.lastTouch = pl.team;
-    ball.specialShot = false;
+    claimBall(ball, pl);
   }
 
   if (ball.owner === pl) {
-    // The ball lives at the carrier's feet, moving or standing.
-    ball.x = pl.x + pl.face * 20;
-    ball.y = pl.y + 8;
-    ball.vx = pl.vx; ball.vy = pl.vy;
+    // No pinning: dribble.js knocks the ball ahead in touches and
+    // lets friction own it between collections. Actions strike the
+    // ball where it actually is, so a pass or shot never snaps it
+    // back to the carrier's boots first.
     if (consumePress(input, ' ') || consumePress(input, 'spacebar')) {
       const mate = bestPassTarget(state, pl);
       if (mate) { passTo(state, pl, mate); sfxKick(0.4); }
@@ -276,7 +333,8 @@ function controlledActs(dt) {
         ? Math.max(GOAL_Y - 70, Math.min(GOAL_Y + 70, input.mouse.cy))
         : GOAL_Y + (Math.random() - 0.5) * 90;
       pl.kickCd = 0.9;
-      kickBall(ball, pl.x, pl.y, gx, aimY, TUNE.shootSpeed, 110);
+      noteBallFlight(state, 'shot', pl, gx, aimY, TUNE.shootSpeed);
+      kickBall(ball, ball.x, ball.y, gx, aimY, TUNE.shootSpeed, 110);
       ball.lastTouch = pl.team;
       state.stats.shots.home += 1;
       sfxKick(1);
@@ -321,6 +379,10 @@ function update(dt, realDt) {
   if (state.specialFx) {
     state.specialFx.t += dt;
     if (state.specialFx.t > state.specialFx.dur) state.specialFx = null;
+  }
+  updateBallFlight(state, realDt);
+  if (state.goalCam && (!state.ceremony || state.ceremony.stage !== 'goal')) {
+    clearGoalPresentation(state);
   }
   if (state.confetti) {
     for (const c of state.confetti) {
@@ -426,15 +488,15 @@ function update(dt, realDt) {
     controlledActs(dt);
     updateAI(state, dt);
 
-    // Ball physics + loose-ball pickup by anyone.
+    // Ball physics first, then the carrier's next touch. Between
+    // touches the ball is genuinely loose in space even though
+    // possession still belongs to the carrier.
     const speed = updateBall(state.ball, dt);
+    updateTouchDribble(state, dt);
     if (!state.ball.owner) {
       for (const pl of state.players) {
         if (Math.hypot(state.ball.x - pl.x, state.ball.y - pl.y) < 24 && speed < 420) {
-          state.ball.owner = pl;
-          state.ball.lastTouch = pl.team;
-          state.ball.specialShot = false;
-          state.ball.vx = 0; state.ball.vy = 0;
+          claimBall(state.ball, pl, 0.12);
           break;
         }
       }

@@ -27,8 +27,9 @@ export const TITLE_RECTS = {
   // ID on the left, EN on the right; the active one is gold.
   lang: { x: 1100, y: 12, w: 140, h: 40 },
   mode: [
-    { x: 40, y: 472, w: 320, h: 44 },
-    { x: 380, y: 472, w: 320, h: 44 },
+    { x: 40, y: 472, w: 208, h: 44 },
+    { x: 260, y: 472, w: 208, h: 44 },
+    { x: 480, y: 472, w: 220, h: 44 },
   ],
   diff: [
     { x: 40, y: 544, w: 208, h: 44 },
@@ -350,12 +351,33 @@ function drawHeroPanel(ctx) {
   ctx.fillText(bubble[1], 901, 88);
 }
 
+function drawLeagueLine(ctx, state) {
+  if (state.menu.mode !== 2) return;
+  const next = state.leagueNext;
+  const text = next
+    ? tr('menu.leagueNext')
+      .replace('{md}', String(next.matchday))
+      .replace('{opp}', next.opponent.name)
+    : tr('menu.leagueDone');
+  ctx.fillStyle = 'rgba(11,30,58,0.92)';
+  ctx.fillRect(40, 596, 660, 22);
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(40, 596, 660, 22);
+  ctx.fillStyle = GOLD;
+  ctx.font = FONT.sans(13);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 370, 608);
+}
+
 export function drawTitleMenu(ctx, state) {
   drawTitleBackdrop(ctx);
   drawTitleHead(ctx);
   drawFeatureCards(ctx);
   drawOptionRow(ctx, tr('menu.modeLabel'), 472, TITLE_RECTS.mode, tr('menu.modes'), state.menu.mode);
   drawOptionRow(ctx, tr('menu.levelLabel'), 544, TITLE_RECTS.diff, tr('menu.diffs'), state.menu.diff);
+  drawLeagueLine(ctx, state);
   drawKickOff(ctx, state);
   drawHeroPanel(ctx);
   drawLangToggle(ctx);

@@ -9,7 +9,7 @@ export function makeBall() {
   return {
     x: PITCH.x + PITCH.w / 2, y: GOAL_Y,
     vx: 0, vy: 0, z: 0, vz: 0,
-    lastTouch: 'home', owner: null, trail: [],
+    lastTouch: 'home', owner: null, touch: null, trail: [],
   };
 }
 
@@ -18,6 +18,7 @@ export function resetBallKickoff(ball, team) {
   ball.y = GOAL_Y;
   ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
   ball.owner = null;
+  ball.touch = null;
   ball.specialShot = false;
   ball.lastTouch = team;
   ball.trail = [];
@@ -30,6 +31,7 @@ export function kickBall(ball, fromX, fromY, tx, ty, speed, lift) {
   ball.vy = (dy / d) * speed;
   ball.vz = lift || 0;
   ball.owner = null;
+  ball.touch = null;
 }
 
 export function updateBall(ball, dt) {

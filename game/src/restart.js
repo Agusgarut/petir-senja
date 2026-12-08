@@ -10,6 +10,7 @@
 // that hud3.js draws), so pressing PETIR too early is never silent.
 
 import { PITCH, GOAL_Y, TEAMS, MATCH_REAL_SECONDS, attackDirFor } from './config.js';
+import { claimBall, releaseBall } from './dribble.js';
 import { tr } from './i18n.js';
 import { sfxWhistle, sfxHalfWhistle, sfxDenied } from './audio.js';
 
@@ -19,7 +20,7 @@ const HALF_AT = MATCH_REAL_SECONDS / 2; // 45:00 on the match clock
 // Ceremony beats run on wall-clock seconds (the frame loop passes an
 // uncapped dt), so the banner always gets its moment even when the
 // renderer is slow — the match clock itself stays frozen throughout.
-const GOAL_BEAT = 1.8;
+const GOAL_BEAT = 2.6; // low goal camera + scorer celebration, then kickoff
 const HALF_BEAT = 2.0;
 const SET_BEAT = 0.9;
 
@@ -70,7 +71,7 @@ export function setKickoffFormation(state, kickTeam) {
   ball.x = CENTER_X;
   ball.y = GOAL_Y;
   ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
-  ball.owner = null;
+  releaseBall(ball);
   ball.specialShot = false;
   ball.trail = [];
   let kicker = null;
@@ -85,6 +86,7 @@ export function setKickoffFormation(state, kickTeam) {
     pl.y = pl.hy;
     pl.vx = 0; pl.vy = 0;
     pl.dive = 0;
+    pl.celebrate = 0;
     pl.face = dir;
     pl.stamina = Math.min(100, pl.stamina + 25);
     if (pl.team === kickTeam && pl.role === 'FW') kicker = pl;
@@ -93,7 +95,7 @@ export function setKickoffFormation(state, kickTeam) {
     kicker.x = CENTER_X;
     kicker.y = GOAL_Y;
     kicker.face = attackDirFor(state.half, kickTeam);
-    ball.owner = kicker;
+    claimBall(ball, kicker, 0);
     ball.lastTouch = kickTeam;
   }
   state.controlled = state.players.find((p) => p.team === 'home' && p.role === 'FW');

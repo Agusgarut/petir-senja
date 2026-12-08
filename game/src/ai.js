@@ -11,6 +11,8 @@ import {
 } from './config.js';
 import { movePlayer } from './players.js';
 import { kickBall } from './ball.js';
+import { ballWithinReach, claimBall, releaseBall } from './dribble.js';
+import { noteBallFlight } from './matchFx.js';
 
 // Where a player stands when the play does not need him on the ball:
 // his formation anchor, slid toward the ball's side of the pitch and
@@ -88,22 +90,31 @@ function updateCarrier(state, pl, dt) {
   const gx = attackingGoalX(state.half, pl.team);
   const dGoal = Math.hypot(gx - pl.x, GOAL_Y - pl.y);
   const pressed = nearestOpponent(state, pl, 90);
+  const separation = Math.hypot(ball.x - pl.x, ball.y - pl.y);
+  const reach = ballWithinReach(ball, pl, 54);
   // Shoot when close; pass when pressed; otherwise dribble at goal.
-  if (dGoal < 300 && pl.kickCd <= 0) {
+  // Both decisions wait until the touch has been collected: an AI
+  // carrier cannot strike a ball that is still rolling ahead of him.
+  if (reach && dGoal < 300 && pl.kickCd <= 0) {
     shootAtGoal(state, pl);
     return;
   }
-  if (pressed && pl.kickCd <= 0) {
+  if (reach && pressed && pl.kickCd <= 0) {
     const mate = bestPassTarget(state, pl);
     if (mate) { passTo(state, pl, mate); return; }
   }
-  // Dribble toward goal with a slight lane change.
+  if (!reach) {
+    // Run onto the loose touch. The intercept point follows the
+    // ball's roll, so a heavy touch is collected in stride instead
+    // of the carrier steering for where it used to be.
+    const lead = Math.min(0.28, separation / 520);
+    movePlayer(pl, ball.x + ball.vx * lead, ball.y + ball.vy * lead, dt, separation > 62);
+    return;
+  }
+  // Dribble toward goal with a slight lane change. dribble.js owns
+  // the ball between touches; nothing here pins it to his feet.
   const ty = GOAL_Y + (pl.hy - GOAL_Y) * 0.25;
   movePlayer(pl, pl.x + attackDirFor(state.half, pl.team) * 120, ty, dt, false);
-  // Ball follows the carrier's feet.
-  ball.x = pl.x + pl.face * 20;
-  ball.y = pl.y + 8;
-  ball.vx = pl.vx; ball.vy = pl.vy;
 }
 
 function updateSupport(state, pl, dt) {
@@ -198,7 +209,7 @@ function updateKeeper(state, pl, dt) {
   if (towardGoal && ballSpeed > 250 && Math.hypot(ball.x - pl.x, ball.y - pl.y) < 30) {
     ball.vx = dir * 320;
     ball.vy = (Math.random() - 0.5) * 260;
-    ball.owner = null;
+    releaseBall(ball);
     ball.specialShot = false;
     state.stats.saves[pl.team] += 1;
     state.events.push({ type: 'save', team: pl.team, t: state.time });
@@ -246,14 +257,26 @@ function resolveTackles(state, dt) {
   }
   const carrier = ball.owner;
   if (!carrier) return;
+  const separation = Math.hypot(ball.x - carrier.x, ball.y - carrier.y);
   for (const pl of players) {
     if (pl.team === carrier.team || pl.role === 'GK' || pl.tackleCd > 0) continue;
-    const d = Math.hypot(pl.x - carrier.x, pl.y - carrier.y);
-    if (d < TUNE.tackleRange) {
+    const dCarrier = Math.hypot(pl.x - carrier.x, pl.y - carrier.y);
+    const dBall = Math.hypot(pl.x - ball.x, pl.y - ball.y);
+    // A separated touch can be stolen at the ball itself, especially
+    // after a sprint knock or a sharp turn. This is the price of
+    // carrying it further from the boots.
+    if (separation > 36 && dBall < 28 && Math.random() < 0.82) {
+      pl.tackleCd = TUNE.tackleCooldown;
+      claimBall(ball, pl, 0.18);
+      state.stats.tackles[pl.team] += 1;
+      state.meter[pl.team] = Math.min(100, state.meter[pl.team] + TUNE.meterPerTackle);
+      return;
+    }
+    if (dCarrier < TUNE.tackleRange) {
       pl.tackleCd = TUNE.tackleCooldown;
       if (Math.random() < TUNE.stealChance) {
         // Loose ball pops free; tackler becomes the owner if close.
-        ball.owner = null;
+        releaseBall(ball);
         ball.vx = (Math.random() - 0.5) * 260;
         ball.vy = (Math.random() - 0.5) * 260;
         ball.lastTouch = pl.team;
@@ -291,8 +314,11 @@ export function bestPassTarget(state, pl) {
 
 export function passTo(state, pl, mate) {
   const { ball } = state;
+  const tx = mate.x + mate.vx * 0.25;
+  const ty = mate.y + mate.vy * 0.25;
   pl.kickCd = 0.5;
-  kickBall(ball, pl.x, pl.y, mate.x + mate.vx * 0.25, mate.y + mate.vy * 0.25, TUNE.passSpeed, 0);
+  noteBallFlight(state, 'pass', pl, tx, ty, TUNE.passSpeed);
+  kickBall(ball, ball.x, ball.y, tx, ty, TUNE.passSpeed, 0);
   ball.lastTouch = pl.team;
   state.stats.passes[pl.team] += 1;
   state.meter[pl.team] = Math.min(100, state.meter[pl.team] + TUNE.meterPerPass);
@@ -304,7 +330,8 @@ export function shootAtGoal(state, pl) {
   const gx = attackingGoalX(state.half, pl.team);
   const aimY = GOAL_Y + (Math.random() - 0.5) * 90;
   pl.kickCd = 0.9;
-  kickBall(ball, pl.x, pl.y, gx, aimY, TUNE.shootSpeed, 120);
+  noteBallFlight(state, 'shot', pl, gx, aimY, TUNE.shootSpeed);
+  kickBall(ball, ball.x, ball.y, gx, aimY, TUNE.shootSpeed, 120);
   ball.lastTouch = pl.team;
   state.stats.shots[pl.team] += 1;
   state.events.push({ type: 'shoot', team: pl.team, t: state.time });
