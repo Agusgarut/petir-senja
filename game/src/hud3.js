@@ -3,12 +3,12 @@
 // with a huge blocky clock, top-centre segmented PETIR gauge, top-right
 // face panel with a speech line, and a bottom action bar of four manga
 // panels with small character portraits. Everything is drawn by this
-// code (faces by face.js). Title and FULL TIME screens stay in hud.js;
+// code (faces from art.js, the generated artwork). Title and FULL TIME screens stay in hud.js;
 // this file only draws the live match frame.
 
 import { W, H, TEAMS } from './config.js';
 import { gameClock } from './hud.js';
-import { drawAnimeFace } from './face.js';
+import { drawArtFace } from './art.js';
 
 const INK = '#101828';
 const PAPER = '#FFF6DB';
@@ -97,12 +97,6 @@ function drawGauge(ctx, state) {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(sx + i * (segW + segGap), sy, segW, sh);
   }
-  if (ready) {
-    ctx.fillStyle = '#FFD23F';
-    ctx.font = '900 16px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, y0 + gh + 18);
-  }
   // Away meter: one thin bar underneath.
   const ax = x0 + 8, ay = y0 + gh + 30, aw = gw - 16, ah = 9;
   ctx.fillStyle = 'rgba(11,30,58,0.85)';
@@ -115,6 +109,13 @@ function drawGauge(ctx, state) {
   ctx.fillRect(ax, ay, aw, ah);
   ctx.fillStyle = '#2563EB';
   ctx.fillRect(ax, ay, aw * Math.max(0, Math.min(1, state.meter.away / 100)), ah);
+  // Ready shout last, so the away bar never paints over it.
+  if (ready) {
+    ctx.fillStyle = '#FFD23F';
+    ctx.font = '900 16px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, y0 + gh + 18);
+  }
 }
 
 function drawBolt(ctx, x, y, h, color) {
@@ -163,8 +164,8 @@ function drawFacePanel(ctx, state) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 5;
   ctx.strokeRect(0, 0, pw, ph);
-  // FAJAR close-up on the left.
-  drawAnimeFace(ctx, 62, 78, 104, 'shout', { kit: TEAMS.home.kit, trim: TEAMS.home.trim });
+  // FAJAR close-up from the faces sheet, on the left.
+  drawArtFace(ctx, 62, 78, 104, 'shout');
   // Speech bubble on the right.
   const lines = speechLines(state);
   const bx = 118, by = 16, bw = 98, bh = 34 + lines.length * 24;
@@ -230,14 +231,13 @@ function drawActionBar(ctx, state) {
       ctx.stroke();
       ctx.restore();
     }
-    // Portrait on the right: a small canvas-drawn teammate face.
+    // Portrait on the right: a generated face, a different expression
+    // per action (shout / grin / calm — the sheet holds three).
     ctx.save();
     ctx.beginPath();
     ctx.rect(x + pw - 108, y0 + 4, 100, ph - 8);
     ctx.clip();
-    drawAnimeFace(ctx, x + pw - 56, y0 + ph / 2 + 14, 76, a.expr, {
-      kit: TEAMS.home.kit, trim: TEAMS.home.trim,
-    });
+    drawArtFace(ctx, x + pw - 56, y0 + ph / 2 + 14, 76, a.expr);
     ctx.restore();
     // Label + key hint on the left.
     ctx.fillStyle = '#FFFFFF';

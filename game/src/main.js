@@ -8,7 +8,8 @@ import { makePlayers, resetPositions, movePlayer } from './players.js';
 import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, kickBall } from './ball.js';
 import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './ai.js';
 import { triggerSpecial, updateSpecial } from './special.js';
-import { drawCinema } from './cinema.js';
+import { drawCinemaArt } from './cinemaArt.js';
+import { loadArt } from './art.js';
 import { drawMatchFrame } from './hud3.js';
 import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
 import { drawHUD, gameClock } from './hud.js';
@@ -304,7 +305,7 @@ function render() {
       ctx.restore();
     }
   }
-  drawCinema(ctx, state);
+  drawCinemaArt(ctx, state);
   if (state.phase === 'play') drawMatchFrame(ctx, state);
   else drawHUD(ctx, state);
 }
@@ -324,5 +325,6 @@ if (shot) {
   state.shotFrozen = true;
   if (shot === 'cover') state.phase = 'play';
 }
-window.__ready = true;
-requestAnimationFrame(frame);
+// Art loads first so screenshots never catch a half-drawn frame; the
+// 4s loadArt timeout still starts the game if a file is missing.
+loadArt().then(() => { window.__ready = true; requestAnimationFrame(frame); });
