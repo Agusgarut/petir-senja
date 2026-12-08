@@ -3,7 +3,7 @@
 // shape and supporting, opponents pressing and tackling, both goalkeepers
 // tracking the ball and diving at shots. Plus tackle resolution.
 
-import { PITCH, TEAMS, TUNE, GOAL_Y, MENTALITY } from './config.js';
+import { PITCH, GOAL, TEAMS, TUNE, GOAL_Y, MENTALITY } from './config.js';
 import { movePlayer } from './players.js';
 import { kickBall } from './ball.js';
 

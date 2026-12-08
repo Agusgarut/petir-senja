@@ -11,6 +11,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { PITCH, GOAL, GOAL_Y, TEAMS, TUNE } from './config.js';
 import { FONT } from './fonts.js';
 import { tr } from './i18n.js';
+import { ART } from './art.js';
+import { buildCrowdPano, bobCrowdPano } from './crowdPano.js';
+import { makeGhostTrail, syncGhostTrail } from './ballGhosts.js';
 
 // 2D pitch pixels -> world units. The 2D pitch is 1140 x 560 px centred on
 // (640, 390); the world pitch is 114 x 56 units centred on the origin.
@@ -509,17 +512,13 @@ function makeToonBall() {
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.03;
   g.add(blob);
-  // Speed trail: a fading line through the ball's recent positions.
-  const trailGeo = new THREE.BufferGeometry();
-  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(14 * 3), 3));
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
-    color: 0xFFD23F, transparent: true, opacity: 0.75,
-  }));
-  trail.frustumCulled = false;
-  g.add(trail);
+  // Speed trail: six fading ghost balls strung behind the real one.
+  // The old 1px line was invisible at screenshot scale; the ghosts
+  // read as motion even in a frozen preset frame.
+  const ghosts = makeGhostTrail(g);
   g.userData.ball = ball;
   g.userData.blob = blob;
-  g.userData.trail = trail;
+  g.userData.ghosts = ghosts;
   return g;
 }
 
@@ -566,7 +565,13 @@ export function initStage(canvas) {
   buildGoal(scene, -1);
   buildGoal(scene, 1);
   buildStands(scene);
-  const crowd = buildCrowd(scene);
+  // The stands wear the crowd panorama now: real people, flags and
+  // banners instead of the coloured dots, which read as confetti at
+  // screenshot scale. The dots survive only as a fallback for the one
+  // case the panorama cannot load.
+  const pano = buildCrowdPano(scene);
+  const crowd = pano || buildCrowd(scene);
+  window.__panoReady = !!pano;
   buildFloodlights(scene);
   buildBoards(scene);
   buildStars(scene);
@@ -613,10 +618,20 @@ function syncPlayers(state) {
     }
     stage.lastPlayers = state.players;
   }
+  // Cover framing (camMode 'medium') reads the players bigger: the
+  // groups scale 1.6x around their feet, so a player stands ~80px tall
+  // in the cover instead of ~50px, while the camera still keeps both
+  // goals in frame. The name chips are counter-scaled so they stay the
+  // same readable size instead of ballooning with the player. Live play
+  // ('close') and the wide presets keep scale 1: the 2D rules never
+  // see this, it is visual only.
+  const ps = state.camMode === 'medium' ? 1.6 : 1;
   for (const pl of state.players) {
     const g = stage.playerGroups.get(pl);
     if (!g) continue;
-    const { legL, legR, armL, armR } = g.userData.parts;
+    const { legL, legR, armL, armR, chip } = g.userData.parts;
+    g.scale.setScalar(ps);
+    chip.scale.set(7.2 / ps, 1.8 / ps, 1);
     g.position.set(toX(pl.x), 0, toZ(pl.y));
     // Face the run direction; idle players face their attacking end.
     const moving = Math.hypot(pl.vx, pl.vy) > 12;
@@ -646,34 +661,50 @@ function syncBall(state) {
   const g = stage.ballGroup;
   const h = Math.max(0, ball.z) * S;
   g.position.set(toX(ball.x), 0.95 + h, toZ(ball.y));
+  // Cover framing: the ball scales up with the players so it reads at
+  // speed instead of vanishing into the grass.
+  const bs = state.camMode === 'medium' ? 1.5 : 1;
+  g.userData.ball.scale.setScalar(bs);
   g.userData.ball.rotation.y += 0.02 + Math.hypot(ball.vx, ball.vy) * S * 0.002;
   // Blob shadow: smaller and fainter the higher the ball flies. It is a
   // child of the ball group, so its position is local to the ball.
   const shrink = Math.max(0.45, 1 - h / 9);
-  g.userData.blob.scale.setScalar(shrink);
+  g.userData.blob.scale.setScalar(shrink * bs);
   g.userData.blob.material.opacity = 0.35 * shrink;
   g.userData.blob.position.set(0, 0.03 - (0.95 + h), 0);
-  // Trail: recent positions, shown only when the ball really flies.
-  // The line is a child of the ball group, so points are local to the ball.
-  const trail = g.userData.trail;
-  const pos = trail.geometry.attributes.position;
+  // Ghost trail: the ball's recent positions, newest first, as local
+  // points. Older points sit lower (the ball rose since it was there),
+  // so the trail reads as a rising shot. Shown only while the ball
+  // really flies; in a frozen preset the seeded trail history makes it
+  // show without any physics running.
   const speed = Math.hypot(ball.vx, ball.vy);
   const pts = ball.trail || [];
-  for (let i = 0; i < 14; i++) {
-    const p = pts[Math.min(i, pts.length - 1)];
+  const local = [];
+  const drop = 1 + h * 0.6 - (0.95 + h);
+  for (let i = 0; i < 6; i++) {
+    const p = pts[pts.length - 1 - i];
     if (p && speed > 240) {
-      pos.setXYZ(i, toX(p.x) - toX(ball.x), 1 + h * 0.6 - (0.95 + h), toZ(p.y) - toZ(ball.y));
+      local.push({
+        x: toX(p.x) - toX(ball.x),
+        y: drop * (i / 5),
+        z: toZ(p.y) - toZ(ball.y),
+      });
     } else {
-      pos.setXYZ(i, 0, 0, 0);
+      local.push(null);
     }
   }
-  pos.needsUpdate = true;
-  trail.visible = speed > 240;
+  syncGhostTrail(g.userData.ghosts, local, speed > 240);
 }
 
 function syncCrowd(state) {
   const { crowd } = state;
   const t = crowd.t || 0;
+  // The panorama band bounces as one piece on goals and specials; the
+  // dot fallback keeps its old per-dot jump.
+  if (stage.crowd.pano) {
+    bobCrowdPano(stage.crowd, crowd, t);
+    return;
+  }
   const { mesh, spots } = stage.crowd;
   const d = stage.dummy;
   for (let i = 0; i < spots.length; i++) {
@@ -704,7 +735,10 @@ export function drawStage3D(state) {
   if (showRing) {
     const pl = state.controlled;
     stage.ring.position.set(toX(pl.x), 0.12, toZ(pl.y));
-    stage.marker.position.set(toX(pl.x), 7.4 + Math.sin(state.time * 4) * 0.5, toZ(pl.y));
+    // The marker floats above the controlled player's head: higher in
+    // the cover framing, where the players stand 1.6x tall.
+    const my = (state.camMode === 'medium' ? 11.6 : 7.4) + Math.sin(state.time * 4) * 0.5;
+    stage.marker.position.set(toX(pl.x), my, toZ(pl.y));
     stage.marker.rotation.y += 0.06;
   }
 
@@ -717,7 +751,7 @@ export function drawStage3D(state) {
   const mode = state.camMode || 'close';
   const CAMS = {
     close: { y: 36, z: 42, fov: 50, lookY: 2, follow: 0.4 },
-    medium: { y: 55, z: 58, fov: 47, lookY: 2, follow: 0.3 },
+    medium: { y: 55, z: 58, fov: 47, lookY: 2, follow: 0.2 },
     wide: { y: 62, z: 56, fov: 45, lookY: 8, follow: 0 },
   };
   const cfg = CAMS[mode] || CAMS.close;

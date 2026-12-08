@@ -53,7 +53,8 @@ export function newState() {
     confetti: null,
     shake: 0,
     deadBall: false, // set while a goal / dead-ball reset is pending, so the
-    // out-of-play check cannot fire again on the same ball
+    // out-of-play check cannot fire again on the same ball; the
+    // post-goal kickoff clears it (waiting out a tactics pause)
     blink: true,
     blinkT: 0,
     events: [],
@@ -194,8 +195,16 @@ function doGoal(team) {
   state.events.push({ type: 'goal', team, t: state.time });
   // The timeout belongs to THIS state object: if the player restarts
   // before it fires, the new match must not be reset by the old goal.
+  // And if the player is sitting in the tactics pause when the timer
+  // fires, the kickoff waits instead of being skipped — a skipped
+  // kickoff would leave deadBall true and the match stuck forever.
   const scoredState = state;
-  setTimeout(() => { if (state === scoredState && state.phase === 'play') kickoffAfterGoal(team); }, 2400);
+  const waitKickoff = () => {
+    if (state !== scoredState) return;
+    if (state.phase === 'play') { kickoffAfterGoal(team); return; }
+    setTimeout(waitKickoff, 300);
+  };
+  setTimeout(waitKickoff, 2400);
 }
 
 function restartAfterDeadBall(kind) {

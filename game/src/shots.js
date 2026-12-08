@@ -18,19 +18,34 @@ export function applyShotPreset(state, name) {
   const fwAway = away.find((p) => p.role === 'FW');
 
   if (name === 'cover') {
+    // v8: the cover is a shot moment, not a midfield kickoff. FAJAR has
+    // just struck from the edge of the box: the ball is in flight toward
+    // the away goal, rising, with a seeded trail behind it so the ghost
+    // trail shows in the frozen frame. A defender closes, the keeper is
+    // set on his line, a teammate makes the far-post run. The camera
+    // (medium) still keeps both goals in frame.
     state.phase = 'play';
-    state.camMode = 'medium'; // both goals in frame, players ~50px tall
+    state.camMode = 'medium'; // both goals in frame, players ~80px tall
     state.clock = 31; // ~23'
     state.score = { home: 0, away: 0 };
-    ball.x = PITCH.x + PITCH.w * 0.58; ball.y = GOAL_Y - 40;
-    ball.vx = 320; ball.vy = -60;
-    ball.owner = fw;
-    fw.x = ball.x - 22; fw.y = ball.y + 6;
-    mf.x = PITCH.x + PITCH.w * 0.42; mf.y = GOAL_Y + 90;
+    ball.x = PITCH.x + PITCH.w * 0.84; ball.y = GOAL_Y - 40;
+    ball.z = 40; // rising, just above the crossbar's height
+    ball.vx = 520; ball.vy = -40;
+    ball.owner = null;
+    // Trail history for the frozen frame: seven points arcing back
+    // toward midfield, newest last, so the ghost trail reads.
+    ball.trail = [];
+    for (let i = 7; i >= 1; i--) {
+      ball.trail.push({ x: ball.x - i * 38, y: ball.y + i * 7, s: 520 });
+    }
+    fw.x = ball.x - 55; fw.y = ball.y + 20; // follow-through, behind the shot
+    mf.x = ball.x - 200; mf.y = GOAL_Y + 120; // far-post run
     const df = away.find((p) => p.role === 'DF');
-    df.x = ball.x + 90; df.y = ball.y - 50;
-    fwAway.x = PITCH.x + PITCH.w * 0.22; fwAway.y = GOAL_Y + 150;
-    state.meter.home = 64; state.meter.away = 41;
+    df.x = ball.x - 85; df.y = ball.y - 70; // closing, a step too late
+    fwAway.x = PITCH.x + PITCH.w * 0.55; fwAway.y = GOAL_Y + 150;
+    gkAway.x = PITCH.x + PITCH.w - 28; gkAway.y = GOAL_Y + 12; // set on the line
+    gkAway.dive = 0;
+    state.meter.home = 88; state.meter.away = 41;
     state.controlled = fw;
     state.events.push({ type: 'note', team: 'home', t: 0 });
   } else if (name === 'special') {
