@@ -562,8 +562,7 @@ export function initStage(canvas) {
   scene.add(sun);
 
   buildGround(scene);
-  buildGoalRig(scene, -1);
-  buildGoalRig(scene, 1);
+  const goalRigs = [buildGoalRig(scene, -1), buildGoalRig(scene, 1)];
   window.__goalRig = GOAL_RIG_DEBUG;
   buildStands(scene);
   // The stands wear the crowd panorama now: real people, flags and
@@ -600,9 +599,14 @@ export function initStage(canvas) {
 
   stage = {
     renderer, scene, camera, crowd, ring, marker, playerLayer, ballGroup,
-    playerGroups: new Map(), lastPlayers: null,
+    goalRigs, playerGroups: new Map(), lastPlayers: null,
     camX: 0, dummy: new THREE.Object3D(),
   };
+  // Harness hook: the live stage, so the verify harness can project
+  // world points to screen pixels and measure the proportions it
+  // sees (ball vs player, crossbar vs keeper) instead of trusting
+  // the constants. Same pattern as the other __ hooks.
+  window.__stage3d = stage;
   // Harness hook: which art each player currently wears — 'toon' when
   // the sprite art did not load, otherwise the sprite key.
   window.__spriteKeys = () => Array.from(stage.playerGroups.values())
@@ -673,11 +677,16 @@ function syncBall(state) {
   const { ball } = state;
   const g = stage.ballGroup;
   const h = Math.max(0, ball.z) * S;
-  // Cover framing: the ball scales up with the players so it reads at
-  // speed instead of vanishing into the grass. The group's height is
-  // the scaled radius, so the ball rests ON the grass instead of
-  // sinking into it (the v9 ball sat half-buried in the cover).
-  const bs = state.camMode === 'medium' ? 1.5 : 1;
+  // Cover framing: v10 scaled the ball UP 1.5x with the players and
+  // it landed bigger than the goal is tall. v11 scales it DOWN 0.75x
+  // instead: visual radius 0.75 in the cover, diameter 1.5 against
+  // an 8.0-tall player — about a fifth of a player's height, clearly
+  // a soccer ball and clearly smaller than the goal. Live play keeps
+  // scale 1 (visual radius 1.0, the same as the 2D physics ball).
+  // The group's height is the scaled radius, so the ball rests ON
+  // the grass instead of sinking into it (the v9 ball sat
+  // half-buried in the cover).
+  const bs = state.camMode === 'medium' ? 0.75 : 1;
   const restY = MATCH_BALL_R * bs;
   g.position.set(toX(ball.x), restY + h, toZ(ball.y));
   g.userData.ball.scale.setScalar(bs);
@@ -709,7 +718,10 @@ function syncBall(state) {
       local.push(null);
     }
   }
-  syncCometTrail(g.userData.comet, local, speed > 240);
+  // Trail size follows the ball's visual radius (v10's ghosts were
+  // sized for a 2.25-radius ball and would dwarf the v11 ball).
+  const trailScale = (MATCH_BALL_R * bs) / 2.25;
+  syncCometTrail(g.userData.comet, local, speed > 240, trailScale);
 }
 
 function syncCrowd(state) {
@@ -738,11 +750,24 @@ function syncCrowd(state) {
   mesh.instanceMatrix.needsUpdate = true;
 }
 
+function syncGoals(state) {
+  // The cover framing scales the players 1.6x; v10 left the goals at
+  // scale 1, which is half the reason they read as toys next to the
+  // players. The rigs scale with the players now, so the crossbar
+  // stays 1.4x a player's height in every framing (7.0 vs 5.0 live,
+  // 11.2 vs 8.0 in the cover). The group origin sits on the goal
+  // line, so scaling never moves the posts off the line — only the
+  // mouth, the net depth and the height grow, around the line.
+  const ps = state.camMode === 'medium' ? 1.6 : 1;
+  for (const rig of stage.goalRigs) rig.scale.setScalar(ps);
+}
+
 export function drawStage3D(state) {
   if (!stage) return;
   syncPlayers(state);
   syncBall(state);
   syncCrowd(state);
+  syncGoals(state);
 
   // Control ring + marker track the player you drive.
   const showRing = state.controlled && state.phase === 'play';

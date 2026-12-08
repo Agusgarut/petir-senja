@@ -17,7 +17,19 @@ const S = 0.1; // 2D pitch pixels -> world units, same as stage3d.js
 const PITCH_W = PITCH.w * S; // 114
 const MOUTH_HALF = GOAL.half * S; // 6.2
 const NET_DEPTH = GOAL.depth * S; // 2.6
-const GOAL_H = 3.6; // crossbar height
+// v11: the crossbar sits at 1.4x a live player's height (players
+// stand 5.0 tall), so it towers over the keeper instead of brushing
+// his hair — v10's 3.6 was shorter than the players, which is why
+// the goal read as a toy. The mouth stays at the 2D scoring width
+// (±6.2): widening it past the rules would let balls visually enter
+// the net without scoring, and past the painted six-yard box (±7.4),
+// which would look wrong to anyone who knows soccer. So the rig is
+// 12.4 wide x 7.0 tall (1.77:1) instead of regulation 3:1 — tall
+// enough to read as a real goal, narrow enough to stay honest with
+// the rules and the lines. In the cover framing stage3d.js scales
+// the whole rig 1.6x like the players, so the ratio holds there too
+// (crossbar 11.2 vs an 8.0-tall player).
+const GOAL_H = 7.0;
 
 // v10 dimensions: posts you can actually see from the broadcast
 // camera. A 0.55 radius reads ~10px thick at screenshot scale; the
@@ -33,6 +45,10 @@ export const GOAL_RIG_DEBUG = {
   netOpacity: 0.9,
   depthPanel: true,
   netBehindLine: true,
+  goalHeight: GOAL_H,
+  mouthHalf: MOUTH_HALF,
+  mouthWidth: MOUTH_HALF * 2,
+  widthHeightRatio: (MOUTH_HALF * 2) / GOAL_H,
 };
 
 // Hard three-band cel gradient, local to this module so the rig does
@@ -89,9 +105,15 @@ function netWeave(rx, ry) {
   return tex;
 }
 
-function netMat(rx, ry) {
+// A weave sized to the face it covers, so the cells stay square when
+// the goal changes height: the canvas holds 25.6 cells across and
+// 12.8 down, and a cell reads ~0.34 world units on the pitch. v10
+// hard-coded the repeats for a 3.6-tall goal; at 7.0 the cells would
+// have stretched twice as tall as wide.
+const NET_CELL = 0.34;
+function netMatFor(w, h) {
   return new THREE.MeshBasicMaterial({
-    map: netWeave(rx, ry),
+    map: netWeave(w / (25.6 * NET_CELL), h / (12.8 * NET_CELL)),
     transparent: true,
     opacity: 0.9,
     side: THREE.DoubleSide,
@@ -125,17 +147,18 @@ export function buildGoalRig(scene, side) {
   inkHull(bar, 1.18);
   g.add(bar);
 
-  // Net: back + roof + two sides, one dense weave each.
+  // Net: back + roof + two sides, one dense weave each, each sized
+  // to its own face so the cells stay square.
   const back = new THREE.Mesh(
     new THREE.PlaneGeometry(MOUTH_HALF * 2, GOAL_H),
-    netMat(1.4, 0.85),
+    netMatFor(MOUTH_HALF * 2, GOAL_H),
   );
   back.position.set(dir * NET_DEPTH, GOAL_H / 2, 0);
   back.rotation.y = Math.PI / 2;
   g.add(back);
   const roof = new THREE.Mesh(
     new THREE.PlaneGeometry(NET_DEPTH, MOUTH_HALF * 2),
-    netMat(0.3, 1.4),
+    netMatFor(NET_DEPTH, MOUTH_HALF * 2),
   );
   roof.rotation.x = -Math.PI / 2;
   roof.position.set(dir * NET_DEPTH / 2, GOAL_H, 0);
@@ -143,7 +166,7 @@ export function buildGoalRig(scene, side) {
   for (const z of [-MOUTH_HALF, MOUTH_HALF]) {
     const wall = new THREE.Mesh(
       new THREE.PlaneGeometry(NET_DEPTH, GOAL_H),
-      netMat(0.3, 0.85),
+      netMatFor(NET_DEPTH, GOAL_H),
     );
     wall.position.set(dir * NET_DEPTH / 2, GOAL_H / 2, z);
     g.add(wall);

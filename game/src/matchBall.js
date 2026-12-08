@@ -2,21 +2,29 @@
 // One job: the match ball as a ball a screenshot can actually read.
 // The v9 ball was a grey disc: a toon material whose shadow band
 // (48) swallowed the white, and pentagon patches so small (13px on a
-// 256px wrap) that none showed at screenshot size. This ball is a
-// proper soccer ball — white with FEW, BIG black pentagons, painted
-// on a 512px wrap so a patch spans a quarter of the visible face,
-// lit by nothing (MeshBasicMaterial) so the white stays white under
-// the night lights. The ink rim gives the outline; the blob shadow
-// and the comet trail live here too, so stage3d.js only syncs them.
+// 256px wrap) that none showed at screenshot size. v10 fixed the
+// readability but overcorrected the size: radius 1.5, scaled 1.5x in
+// the cover, landed a ball whose diameter was nearly the goal's
+// height — bigger than the keeper's head. v11 puts it back to real
+// proportion: radius 1.0 (the 2D physics ball is 0.9, so the visual
+// now matches the rules instead of floating 1.7x over them), still
+// white with FEW, BIG black pentagons, painted on a 512px wrap so a
+// patch spans a quarter of the visible face, lit by nothing
+// (MeshBasicMaterial) so the white stays white under the night
+// lights. The ink rim gives the outline; the blob shadow and the
+// comet trail live here too, so stage3d.js only syncs them.
 
 import * as THREE from '../vendor/three.module.min.js';
 import { makeCometTrail } from './cometTrail.js';
 
-// The ball's own radius in world units. The cover framing scales it
-// 1.5x on top of this, so it lands ~40px across in the cover — the
-// focal object, not a coin. (The 2D physics radius in config.js is
-// untouched; this is visual only.)
-export const MATCH_BALL_R = 1.5;
+// The ball's own radius in world units. v10 was 1.5 — with the
+// cover framing on top it landed ~40px across in the cover, nearly
+// the goal's height. v11 is 1.0: a diameter about a fifth of a
+// player's height in the cover framing (the cover scales it 0.75x,
+// the players 1.6x), clearly a soccer ball and clearly smaller than
+// the goal. A literal 1/8 would be a ~9px speck at this camera
+// distance, so the ball keeps enough size to show its panels.
+export const MATCH_BALL_R = 1.0;
 
 // Debug report for the verify harness.
 export const MATCH_BALL_DEBUG = {
@@ -106,7 +114,10 @@ export function makeMatchBall() {
   g.add(blob);
   // Comet trail: stretched gold ghosts strung behind the ball. The
   // v9 ghosts were faint pale dots; a comet reads as speed even in a
-  // frozen preset frame.
+  // frozen preset frame. v11 sizes the ghosts to the ball (they
+  // stretch to bridge the gap between trail points, and their
+  // thickness follows the ball's radius), so the smaller ball keeps
+  // a continuous gold streak instead of a dotted line.
   const comet = makeCometTrail(g);
   g.userData.ball = ball;
   g.userData.blob = blob;

@@ -19,32 +19,39 @@ export function applyShotPreset(state, name) {
 
   if (name === 'cover') {
     // v10: the cover is a shot moment with a story every player tells.
-    // FAJAR has just struck from the edge of the box: the ball is in
-    // flight toward the away goal, rising, with a seeded trail behind
-    // it so the comet trail shows in the frozen frame. The whole
-    // frame runs TOWARD the ball or the goal — nobody runs away from
-    // it. Home surge right (FAJAR follow-through, ARGA far-post run,
-    // both full-backs pushing up); away scramble right too (DIKA
-    // closing the shooter a step too late, SENA dropping to the line,
-    // YOGA and TAMA tracking back). Every outfield face and lean is
-    // set explicitly: the frozen preset never runs physics, so vx is
-    // 0 and the flip would otherwise fall back to each team's idle
-    // facing — which sent the whole away team running left, away from
-    // the ball at their end. Keepers face the ball (RAKA right, RENO
-    // left). The camera (medium) still keeps both goals in frame.
+    // v11: the ball flies into the top corner UNDER the taller bar
+    // (crossbar 7.0 now, ball at 5.8), and it is small again — a real
+    // soccer ball, not a moon. FAJAR has just struck from the edge of
+    // the box: the ball is in flight toward the away goal, rising,
+    // with a seeded trail behind it so the comet trail shows in the
+    // frozen frame. The whole frame runs TOWARD the ball or the goal
+    // — nobody runs away from it. Home surge right (FAJAR
+    // follow-through, ARGA far-post run, both full-backs pushing up);
+    // away scramble right too (DIKA closing the shooter a step too
+    // late, SENA dropping to the line, YOGA and TAMA tracking back).
+    // Every outfield face and lean is set explicitly: the frozen
+    // preset never runs physics, so vx is 0 and the flip would
+    // otherwise fall back to each team's idle facing — which sent the
+    // whole away team running left, away from the ball at their end.
+    // Keepers face the ball (RAKA right, RENO left). The camera
+    // (medium) still keeps both goals in frame.
     state.phase = 'play';
     state.camMode = 'medium'; // both goals in frame, players ~80px tall
     state.clock = 31; // ~23'
     state.score = { home: 0, away: 0 };
     ball.x = PITCH.x + PITCH.w * 0.84; ball.y = GOAL_Y - 40;
-    ball.z = 40; // rising, just above the crossbar's height
+    ball.z = 58; // rising into the top corner, just under the bar
+    // (v11 crossbar is 7.0 world units = 70 in 2D units; v10's 40
+    // sat just above the old 3.6 bar, which would now sail over it)
     ball.vx = 520; ball.vy = -40;
     ball.owner = null;
     // Trail history for the frozen frame: seven points arcing back
-    // toward midfield, newest last, so the comet trail reads.
+    // toward midfield, newest last, so the comet trail reads. v11
+    // seeds them closer together (22px, was 38) so the smaller ball
+    // keeps a continuous streak instead of spaced-out puffs.
     ball.trail = [];
     for (let i = 7; i >= 1; i--) {
-      ball.trail.push({ x: ball.x - i * 38, y: ball.y + i * 7, s: 520 });
+      ball.trail.push({ x: ball.x - i * 22, y: ball.y + i * 4, s: 520 });
     }
     // stage: place a player, face him at the play, lean him into the
     // run. lean -0.12 tilts right, +0.12 tilts left; keepers stay 0.
