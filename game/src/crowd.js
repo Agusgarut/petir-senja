@@ -64,31 +64,9 @@ export function crowdWave(crowd) {
 export function updateCrowd(crowd, dt, t) {
   crowd.energy = Math.max(0.2, crowd.energy - dt * 0.35);
   crowd.wave = Math.max(0, crowd.wave - dt * 0.5);
+  crowd.mood *= 0.995; // the mood fades on its own now that nothing draws it
   crowd.t = t;
 }
 
-export function drawCrowd(ctx, crowd) {
-  const t = crowd.t || 0;
-  // Stand boards behind the dots.
-  ctx.fillStyle = '#12233F';
-  ctx.fillRect(0, 70, W, 34);
-  ctx.fillRect(0, H - 32, W, 32);
-  ctx.fillRect(0, PITCH.y, 60, PITCH.h);
-  ctx.fillRect(W - 60, PITCH.y, 60, PITCH.h);
-  // Ad boards on the stand edge.
-  ctx.fillStyle = '#FFD23F';
-  ctx.fillRect(0, 102, W, 4);
-  ctx.fillRect(0, H - 36, W, 4);
-
-  for (const d of crowd.dots) {
-    let dy = Math.sin(t * d.sp + d.ph) * 1.6 * crowd.energy;
-    if (crowd.mood === 1) dy -= Math.abs(Math.sin(t * 7 + d.ph)) * 7 * crowd.energy;
-    if (crowd.mood === -1) dy += 2.5;
-    if (crowd.wave > 0) dy -= Math.abs(Math.sin(d.x * 0.03 - t * 9)) * 8 * crowd.wave;
-    ctx.fillStyle = d.c;
-    ctx.beginPath();
-    ctx.arc(d.x, d.y + dy, d.r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  crowd.mood *= 0.995;
-}
+// (The 2D stands drawing moved to the 3D stadium in stage3d.js;
+// this file now only owns crowd state: energy, mood and the wave.)

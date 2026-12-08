@@ -4,19 +4,26 @@
 // here; rendering and brains live in the other files.
 
 import { W, H, PITCH, GOAL, GOAL_Y, TEAMS, TUNE, MATCH_REAL_SECONDS } from './config.js';
-import { drawPitch } from './pitch.js';
-import { makePlayers, resetPositions, movePlayer, drawPlayer } from './players.js';
-import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, drawBall, kickBall } from './ball.js';
+import { makePlayers, resetPositions, movePlayer } from './players.js';
+import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, kickBall } from './ball.js';
 import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './ai.js';
 import { triggerSpecial, updateSpecial, drawSpecial } from './special.js';
-import { makeCrowd, updateCrowd, drawCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
+import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
 import { drawHUD, gameClock } from './hud.js';
 import { makeInput, moveVector, consumePress, clearPresses } from './input.js';
 import { ensureAudio, sfxKick, sfxWhistle, sfxCheer, sfxSpecial } from './audio.js';
 import { applyShotPreset, makeConfetti } from './shots.js';
+import { initStage, drawStage3D } from './stage3d.js';
 
+// Two stacked canvases: #game is the WebGL canvas for the 3D stadium,
+// #hud sits on top of it (pointer-events none, so the mouse still reaches
+// the game canvas) and carries the 2D HUD, manga panels, banners and
+// confetti. The old 2D pitch/player/ball/crowd drawing is gone: the whole
+// scene is rendered in 3D by stage3d.js.
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('hud');
+const ctx = overlay.getContext('2d');
+initStage(canvas);
 
 export function newState() {
   const players = makePlayers();
@@ -276,29 +283,11 @@ function update(dt) {
 }
 
 function render() {
-  ctx.save();
-  if (state.shake > 0) {
-    ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
-  }
-  // Backdrop.
-  ctx.fillStyle = '#071426';
-  ctx.fillRect(-20, -20, W + 40, H + 40);
-  drawCrowd(ctx, state.crowd);
-  drawPitch(ctx);
-  // Players, sorted so lower ones draw over higher ones.
-  const sorted = [...state.players].sort((a, b) => a.y - b.y);
-  for (const pl of sorted) drawPlayer(ctx, pl, { controlled: pl === state.controlled && state.phase === 'play' });
-  drawBall(ctx, state.ball, state.time);
-  // Special light trail.
-  if (state.specialFx) {
-    ctx.strokeStyle = `rgba(255,210,63,${1 - state.specialFx.t / state.specialFx.dur})`;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(state.ball.x - state.ball.vx * 0.09, state.ball.y - state.ball.vy * 0.09);
-    ctx.lineTo(state.ball.x, state.ball.y);
-    ctx.stroke();
-  }
-  // Confetti over everything in play.
+  // The 3D stadium first (shake now moves the camera, inside stage3d),
+  // then the 2D overlay: confetti, the manga special, the HUD. The overlay
+  // canvas is cleared every frame so the 3D scene shows through.
+  drawStage3D(state);
+  ctx.clearRect(0, 0, W, H);
   if (state.confetti) {
     for (const c of state.confetti) {
       ctx.save();
@@ -310,7 +299,6 @@ function render() {
     }
   }
   drawSpecial(ctx, state);
-  ctx.restore();
   drawHUD(ctx, state);
 }
 

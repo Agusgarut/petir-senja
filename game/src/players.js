@@ -1,7 +1,7 @@
 // PETIR SENJA — players.js
-// One job: player entities — movement, stamina, tackles, and the
-// cell-shaded anime drawing of a player (bold outline, flat kit, hair,
-// number, name tag, stamina ring, control ring).
+// One job: player entities — movement, stamina, tackles. The players'
+// 3D bodies, name chips and control ring live in stage3d.js; this file
+// never draws.
 
 import { PITCH, TEAMS, TUNE, GOAL_Y } from './config.js';
 
@@ -66,83 +66,5 @@ export function movePlayer(pl, tx, ty, dt, sprint) {
   pl.y = Math.max(PITCH.y + m, Math.min(PITCH.y + PITCH.h - m, pl.y));
 }
 
-export function drawPlayer(ctx, pl, opts) {
-  const team = TEAMS[pl.team];
-  const isKeeper = pl.role === 'GK';
-  const kit = isKeeper ? team.keeperKit : team.kit;
-  const dark = isKeeper ? '#15803D' : team.kitDark;
-  const r = TUNE.playerRadius;
-
-  // Shadow.
-  ctx.fillStyle = 'rgba(0,0,0,0.30)';
-  ctx.beginPath();
-  ctx.ellipse(pl.x + 3, pl.y + r * 0.95, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Control ring for the player you drive.
-  if (opts.controlled) {
-    ctx.strokeStyle = '#FFD23F';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(pl.x, pl.y, r + 7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#FFD23F';
-    ctx.beginPath();
-    ctx.moveTo(pl.x, pl.y - r - 20);
-    ctx.lineTo(pl.x - 7, pl.y - r - 30);
-    ctx.lineTo(pl.x + 7, pl.y - r - 30);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Stamina ring (thin arc under the player).
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(pl.x, pl.y, r + 3.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = pl.stamina > 30 ? '#4ADE80' : '#F43F5E';
-  ctx.beginPath();
-  ctx.arc(pl.x, pl.y, r + 3.5, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pl.stamina) / 100);
-  ctx.stroke();
-
-  // Body: flat kit circle, bold dark outline.
-  ctx.fillStyle = kit;
-  ctx.strokeStyle = '#101828';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(pl.x, pl.y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // Kit shading: darker lower half.
-  ctx.fillStyle = dark;
-  ctx.beginPath();
-  ctx.arc(pl.x, pl.y, r, 0.15 * Math.PI, 0.85 * Math.PI);
-  ctx.fill();
-  // Number.
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#101828';
-  ctx.lineWidth = 3;
-  ctx.font = '900 13px Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.strokeText(String(pl.num), pl.x, pl.y + 0.5);
-  ctx.fillText(String(pl.num), pl.x, pl.y + 0.5);
-  // Hair tuft + head direction tick (anime silhouette).
-  ctx.fillStyle = '#101828';
-  ctx.beginPath();
-  ctx.arc(pl.x - pl.face * 2, pl.y - r - 2, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = team.trim;
-  ctx.beginPath();
-  ctx.arc(pl.x + pl.face * 6, pl.y - r - 4, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Name tag.
-  ctx.font = '700 10px Arial, sans-serif';
-  const w = ctx.measureText(pl.name).width + 8;
-  ctx.fillStyle = 'rgba(11,30,58,0.85)';
-  ctx.fillRect(pl.x - w / 2, pl.y - r - 30, w, 13);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(pl.name, pl.x, pl.y - r - 23);
-}
+// (The 2D player drawing moved to the 3D stadium in stage3d.js;
+// this file now only owns player entities: movement, stamina, tackles.)

@@ -1,6 +1,7 @@
 // PETIR SENJA — ball.js
 // One job: the ball — physics, dribble, pass, shoot, special shot, and
-// out-of-play detection (throw-in, goal kick, corner, goal).
+// out-of-play detection (throw-in, goal kick, corner, goal). The ball's
+// 3D body, shadow and trail live in stage3d.js; this file never draws.
 
 import { PITCH, GOAL, GOAL_Y, TUNE } from './config.js';
 
@@ -63,52 +64,5 @@ export function checkOutOfPlay(ball) {
   return null;
 }
 
-export function drawBall(ctx, ball, t) {
-  // Speed trail + speed lines when it flies.
-  const speed = Math.hypot(ball.vx, ball.vy);
-  if (speed > 260) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 2.5;
-    const n = Math.min(6, Math.floor(speed / 160));
-    for (let i = 0; i < n; i++) {
-      const f = 0.25 + i * 0.12;
-      const bx = ball.x - ball.vx * 0.02 * f * 10;
-      const by = ball.y - ball.vy * 0.02 * f * 10;
-      const off = (i - n / 2) * 7;
-      ctx.beginPath();
-      ctx.moveTo(bx + off * 0.4, by + off);
-      ctx.lineTo(bx - ball.vx * 0.03 - off * 0.2, by - ball.vy * 0.03 + off);
-      ctx.stroke();
-    }
-  }
-  const sh = ball.z;
-  const y = ball.y - sh * 0.12;
-  // Shadow shrinks as the ball rises.
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath();
-  ctx.ellipse(ball.x, ball.y + 8, 10 - Math.min(5, sh * 0.02), 4, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Ball: white, bold outline, black patches.
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#101828';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(ball.x, y, TUNE.ballRadius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#101828';
-  ctx.beginPath();
-  ctx.arc(ball.x - 2, y - 1, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ball.x + 5, y + 4, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ball.x + 3, y - 5, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  // Spin glint.
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
-  ctx.beginPath();
-  ctx.arc(ball.x - 4, y - 4, 2, 0, Math.PI * 2);
-  ctx.fill();
-}
+// (The 2D ball drawing moved to the 3D stadium in stage3d.js;
+// this file now only owns the ball's physics and out-of-play rules.)
