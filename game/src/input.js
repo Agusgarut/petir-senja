@@ -10,7 +10,7 @@ export function makeInput(canvas) {
     pressed: new Set(), // edge-triggered keys, consumed by the loop
   };
   window.addEventListener('keydown', (e) => {
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(e.key)) e.preventDefault();
     if (!e.repeat) input.pressed.add(e.key.toLowerCase());
     input.keys.add(e.key.toLowerCase());
   });

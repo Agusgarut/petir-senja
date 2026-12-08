@@ -59,6 +59,29 @@ export const FORMATION = {
   FW:  [0.72, 0.50],
 };
 
+// Three home formations the tactics screen can switch between. Each one
+// is a full anchor set per role (GK, two DFs, MF, FW), in the same pitch
+// fractions as FORMATION. Names are ours: PETIR = balanced, BADAI =
+// attacking, BENTENG = deep block. Switching one re-anchors the home
+// players' home positions immediately.
+export const FORMATIONS = [
+  {
+    name: '2-1-1 PETIR', short: 'PETIR',
+    desc: 'Seimbang — bek dua, gelandang satu, striker satu.',
+    anchors: { GK: [0.04, 0.50], DF: [0.28, 0.26], DF2: [0.28, 0.74], MF: [0.52, 0.50], FW: [0.72, 0.50] },
+  },
+  {
+    name: '1-2-1 BADAI', short: 'BADAI',
+    desc: 'Menyerang — satu bek, dua gelandang naik, striker tinggi.',
+    anchors: { GK: [0.04, 0.50], DF: [0.30, 0.50], DF2: [0.55, 0.74], MF: [0.55, 0.28], FW: [0.80, 0.50] },
+  },
+  {
+    name: '2-2-0 BENTENG', short: 'BENTENG',
+    desc: 'Bertahan — dua bek, dua gelandang dalam, striker turun.',
+    anchors: { GK: [0.04, 0.50], DF: [0.22, 0.26], DF2: [0.22, 0.74], MF: [0.42, 0.35], FW: [0.60, 0.50] },
+  },
+];
+
 export const TUNE = {
   playerSpeed: 168,
   sprintSpeed: 246,
@@ -89,4 +112,22 @@ export const COLORS = {
   paper: '#FFF6DB',
   gold: '#FFD23F',
   red: '#E11D48',
+};
+
+// Difficulty, picked on the title menu. It really changes the away
+// team: their running speed and how many of them press the carrier.
+// DERBY SENJA (title menu mode) adds one more away presser on top.
+export const DIFF = {
+  mudah:  { speed: 0.82, press: 1, label: 'MUDAH' },
+  normal: { speed: 1.00, press: 2, label: 'NORMAL' },
+  legend: { speed: 1.18, press: 3, label: 'LEGEND' },
+};
+
+// Mentality, picked on the tactics screen. It really changes the home
+// team: how many press the carrier and how far up the support players
+// push ahead of the ball.
+export const MENTALITY = {
+  bertahan: { press: 1, support: 90,  label: 'BERTAHAN' },
+  seimbang: { press: 2, support: 150, label: 'SEIMBANG' },
+  menyerang: { press: 3, support: 230, label: 'MENYERANG' },
 };

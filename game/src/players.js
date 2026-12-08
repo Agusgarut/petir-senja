@@ -3,7 +3,7 @@
 // 3D bodies, name chips and control ring live in stage3d.js; this file
 // never draws.
 
-import { PITCH, TEAMS, TUNE, GOAL_Y } from './config.js';
+import { PITCH, TEAMS, TUNE, GOAL_Y, FORMATIONS } from './config.js';
 
 export function makePlayers() {
   const list = [];
@@ -33,6 +33,33 @@ function formationAnchor(role, i) {
   return [0.72, 0.50];
 }
 
+// Re-anchor a team's home positions to one of the FORMATIONS entries.
+// The away team always keeps the default shape; only the home team
+// (ELANG SENJA) changes shape from the tactics screen.
+export function applyFormation(players, idx) {
+  const f = FORMATIONS[idx] || FORMATIONS[0];
+  for (const pl of players) {
+    if (pl.team !== 'home') continue;
+    const key = pl.role === 'DF' && pl.num === 3 ? 'DF2' : pl.role;
+    const a = f.anchors[key] || f.anchors[pl.role];
+    if (!a) continue;
+    pl.hx = PITCH.x + a[0] * PITCH.w;
+    pl.hy = PITCH.y + a[1] * PITCH.h;
+  }
+}
+
+// Formation change from the tactics screen: re-anchor AND move the
+// home players (except the one you control) straight to the new shape,
+// so the change is visible the moment you resume. The ball stays put.
+export function applyFormationAndTeleport(players, idx, controlled) {
+  applyFormation(players, idx);
+  for (const pl of players) {
+    if (pl.team !== 'home' || pl === controlled) continue;
+    pl.x = pl.hx; pl.y = pl.hy;
+    pl.vx = 0; pl.vy = 0;
+  }
+}
+
 export function resetPositions(players, keepScore) {
   for (const pl of players) {
     pl.x = pl.hx; pl.y = pl.hy;
@@ -46,9 +73,12 @@ export function movePlayer(pl, tx, ty, dt, sprint) {
   const dx = tx - pl.x, dy = ty - pl.y;
   const d = Math.hypot(dx, dy);
   if (d < 4) { pl.vx = 0; pl.vy = 0; return; }
-  let speed = TUNE.playerSpeed;
+  // speedMul is the difficulty dial: the away team runs slower on MUDAH
+  // and faster on LEGEND. Home players stay at 1 unless a system sets it.
+  const mul = pl.speedMul ?? 1;
+  let speed = TUNE.playerSpeed * mul;
   if (sprint && pl.stamina > 1) {
-    speed = TUNE.sprintSpeed;
+    speed = TUNE.sprintSpeed * mul;
     pl.stamina = Math.max(0, pl.stamina - TUNE.sprintDrain * dt);
   } else {
     pl.stamina = Math.min(100, pl.stamina + TUNE.staminaRegen * dt);

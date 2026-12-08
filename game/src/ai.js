@@ -3,7 +3,7 @@
 // shape and supporting, opponents pressing and tackling, both goalkeepers
 // tracking the ball and diving at shots. Plus tackle resolution.
 
-import { PITCH, TEAMS, TUNE, GOAL_Y } from './config.js';
+import { PITCH, TEAMS, TUNE, GOAL_Y, MENTALITY } from './config.js';
 import { movePlayer } from './players.js';
 import { kickBall } from './ball.js';
 
@@ -75,8 +75,12 @@ function updateCarrier(state, pl, dt) {
 function updateSupport(state, pl, dt) {
   const { ball } = state;
   const dir = attackDir(pl.team);
-  // Push up into space ahead of the ball, on your lane.
-  const tx = Math.max(PITCH.x + 60, Math.min(PITCH.x + PITCH.w - 60, ball.x + dir * 150));
+  // How far up the support player pushes depends on mentality (home
+  // team only — the away team always pushes a fixed 150).
+  const advance = pl.team === 'home'
+    ? (MENTALITY[state.mentality] || MENTALITY.seimbang).support
+    : 150;
+  const tx = Math.max(PITCH.x + 60, Math.min(PITCH.x + PITCH.w - 60, ball.x + dir * advance));
   const ty = pl.hy + (ball.y - GOAL_Y) * 0.3;
   movePlayer(pl, tx, ty, dt, false);
 }
@@ -84,11 +88,15 @@ function updateSupport(state, pl, dt) {
 function updatePress(state, pl, dt) {
   const { ball } = state;
   const carrier = ball.owner;
-  // Closest two press; the rest hold a mid block.
+  // How many press: the home team's mentality, the away team's
+  // difficulty (state.pressCount, set at kick-off; DERBY SENJA adds 1).
+  const pressN = pl.team === 'home'
+    ? (MENTALITY[state.mentality] || MENTALITY.seimbang).press
+    : (state.pressCount ?? 2);
   const mates = state.players.filter((q) => q.team === pl.team && q.role !== 'GK');
   const sorted = [...mates].sort((a, b) =>
     Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
-  const pressing = sorted.slice(0, 2).includes(pl);
+  const pressing = sorted.slice(0, pressN).includes(pl);
   if (pressing) {
     const lead = 14;
     movePlayer(pl, carrier.x + carrier.vx * 0.08 + lead * (carrier.face || 1) * 0.2, carrier.y, dt, pl.stamina > 40);

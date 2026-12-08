@@ -3,8 +3,8 @@
 // possession, goals, restarts, and the render order. All game rules live
 // here; rendering and brains live in the other files.
 
-import { W, H, PITCH, GOAL, GOAL_Y, TEAMS, TUNE, MATCH_REAL_SECONDS } from './config.js';
-import { makePlayers, resetPositions, movePlayer } from './players.js';
+import { W, H, PITCH, GOAL, GOAL_Y, TEAMS, TUNE, MATCH_REAL_SECONDS, DIFF } from './config.js';
+import { makePlayers, resetPositions, movePlayer, applyFormation, applyFormationAndTeleport } from './players.js';
 import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, kickBall } from './ball.js';
 import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './ai.js';
 import { triggerSpecial, updateSpecial } from './special.js';
@@ -12,7 +12,10 @@ import { drawCinemaArt } from './cinemaArt.js';
 import { loadArt } from './art.js';
 import { drawMatchFrame } from './hud3.js';
 import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
-import { drawHUD, gameClock } from './hud.js';
+import { gameClock } from './hud.js';
+import { drawTitleMenu, handleTitleClick } from './titleMenu.js';
+import { drawTactics, handleTacticsClick } from './tactics.js';
+import { drawFullTimeV5, matchRating, handleFullTimeClick } from './fulltime.js';
 import { makeInput, moveVector, consumePress, clearPresses } from './input.js';
 import { ensureAudio, sfxKick, sfxWhistle, sfxCheer, sfxSpecial } from './audio.js';
 import { applyShotPreset, makeConfetti } from './shots.js';
@@ -32,7 +35,7 @@ export function newState() {
   const players = makePlayers();
   const ball = makeBall();
   return {
-    phase: 'title', // title | play | fulltime
+    phase: 'title', // title | play | tactics | fulltime
     time: 0,
     clock: 0, // real seconds of play elapsed
     score: { home: 0, away: 0 },
@@ -53,6 +56,15 @@ export function newState() {
     shotFrozen: false,
     camMode: 'close', // camera framing: 'close' live play, 'medium' cover,
     // 'wide' goal/fulltime — see stage3d.js
+    // Title-menu picks, kept across restarts: mode 0 = LAGA CEPAT,
+    // 1 = DERBY SENJA; diff 0 = MUDAH, 1 = NORMAL, 2 = LEGEND.
+    menu: { mode: 0, diff: 1 },
+    mode: 'cepat', // 'cepat' | 'derby'
+    difficulty: 'normal', // 'mudah' | 'normal' | 'legend'
+    formation: 0, // index into FORMATIONS
+    mentality: 'seimbang', // 'bertahan' | 'seimbang' | 'menyerang'
+    pressCount: 2, // away pressers, set from difficulty at kick-off
+    rating: null, // S+ / A / B / C, set at full time
     stats: {
       shots: { home: 0, away: 0 },
       passes: { home: 0, away: 0 },
@@ -78,10 +90,46 @@ window.__game = {
 };
 
 function startMatch() {
+  // Title picks survive a restart: the player keeps their mode,
+  // difficulty, formation and mentality from match to match.
+  const keep = {
+    menu: state.menu,
+    formation: state.formation,
+    mentality: state.mentality,
+  };
   state = newState();
+  state.menu = keep.menu;
+  state.formation = keep.formation;
+  state.mentality = keep.mentality;
+  state.mode = state.menu.mode === 1 ? 'derby' : 'cepat';
+  state.difficulty = ['mudah', 'normal', 'legend'][state.menu.diff];
+  // The picks really change the match: formation re-anchors the home
+  // team, difficulty sets the away team's speed and pressers (DERBY
+  // SENJA adds one more presser on top).
+  applyFormation(state.players, state.formation);
+  const d = DIFF[state.difficulty];
+  for (const pl of state.players) {
+    pl.speedMul = pl.team === 'away' ? d.speed : 1;
+  }
+  state.pressCount = d.press + (state.mode === 'derby' ? 1 : 0);
   state.phase = 'play';
   resetBallKickoff(state.ball, 'home');
   sfxWhistle(false);
+}
+
+// Back to the title menu (ESC on the FULL TIME screen), keeping the
+// player's picks so they can change mode or difficulty and kick off.
+function toTitle() {
+  const keep = {
+    menu: state.menu,
+    formation: state.formation,
+    mentality: state.mentality,
+  };
+  state = newState();
+  state.menu = keep.menu;
+  state.formation = keep.formation;
+  state.mentality = keep.mentality;
+  state.phase = 'title';
 }
 
 function endMatch() {
@@ -92,6 +140,7 @@ function endMatch() {
   const tot = Math.max(1, pt.home + pt.away);
   state.stats.possession.home = Math.round((pt.home / tot) * 100);
   state.stats.possession.away = 100 - state.stats.possession.home;
+  state.rating = matchRating(state);
 }
 
 function kickoffAfterGoal(scoringTeam) {
@@ -227,7 +276,15 @@ function update(dt) {
   }
 
   if (state.phase === 'title') {
-    if (consumePress(input, 'enter') || input.mouse.clicked) {
+    // Arrow keys cycle the picks; ENTER or the KICK OFF button starts.
+    if (consumePress(input, 'arrowleft') || consumePress(input, 'arrowright')) {
+      state.menu.mode = 1 - state.menu.mode;
+    }
+    if (consumePress(input, 'arrowup')) state.menu.diff = Math.max(0, state.menu.diff - 1);
+    if (consumePress(input, 'arrowdown')) state.menu.diff = Math.min(2, state.menu.diff + 1);
+    let clicked = null;
+    if (input.mouse.clicked) clicked = handleTitleClick(state, input.mouse.cx, input.mouse.cy);
+    if (consumePress(input, 'enter') || clicked === 'start') {
       ensureAudio();
       startMatch();
     }
@@ -235,8 +292,39 @@ function update(dt) {
     return;
   }
 
+  if (state.phase === 'tactics') {
+    // Frozen: no clock, no AI while the tactics screen is open.
+    if (consumePress(input, '1')) { state.formation = 0; applyFormationAndTeleport(state.players, 0, state.controlled); }
+    if (consumePress(input, '2')) { state.formation = 1; applyFormationAndTeleport(state.players, 1, state.controlled); }
+    if (consumePress(input, '3')) { state.formation = 2; applyFormationAndTeleport(state.players, 2, state.controlled); }
+    const mLeft = consumePress(input, 'arrowleft');
+    const mRight = consumePress(input, 'arrowright');
+    if (mLeft || mRight) {
+      const keys = ['bertahan', 'seimbang', 'menyerang'];
+      let i = (keys.indexOf(state.mentality) + (mRight ? 1 : -1) + 3) % 3;
+      state.mentality = keys[i];
+    }
+    let tClicked = null;
+    if (input.mouse.clicked) tClicked = handleTacticsClick(state, input.mouse.cx, input.mouse.cy);
+    if (consumePress(input, 'tab') || consumePress(input, 'enter') || tClicked === 'resume') {
+      state.phase = 'play';
+    }
+    clearPresses(input);
+    return;
+  }
+
   if (state.phase === 'fulltime') {
-    if (consumePress(input, 'r') || input.mouse.clicked) startMatch();
+    let fClicked = null;
+    if (input.mouse.clicked) fClicked = handleFullTimeClick(state, input.mouse.cx, input.mouse.cy);
+    if (consumePress(input, 'r') || consumePress(input, 'enter') || fClicked === 'again') startMatch();
+    else if (consumePress(input, 'escape') || fClicked === 'title') toTitle();
+    clearPresses(input);
+    return;
+  }
+
+  // TAB opens the tactics pause (not during a special freeze).
+  if (!state.special && consumePress(input, 'tab')) {
+    state.phase = 'tactics';
     clearPresses(input);
     return;
   }
@@ -292,7 +380,8 @@ function render() {
   // then the 2D overlay: confetti, the cinematic special, the HUD. The
   // overlay canvas is cleared every frame so the 3D scene shows through.
   // Live match frames use the new reference-layout HUD (hud3.js); the
-  // title and FULL TIME screens keep the old hud.js.
+  // title menu, tactics pause and FULL TIME screens draw their own
+  // screens (titleMenu.js, tactics.js, fulltime.js).
   drawStage3D(state);
   ctx.clearRect(0, 0, W, H);
   if (state.confetti) {
@@ -307,7 +396,13 @@ function render() {
   }
   drawCinemaArt(ctx, state);
   if (state.phase === 'play') drawMatchFrame(ctx, state);
-  else drawHUD(ctx, state);
+  else if (state.phase === 'title') drawTitleMenu(ctx, state);
+  else if (state.phase === 'tactics') {
+    // The frozen match frame stays behind the tactics panel.
+    drawMatchFrame(ctx, state);
+    drawTactics(ctx, state);
+  }
+  else if (state.phase === 'fulltime') drawFullTimeV5(ctx, state);
 }
 
 function frame(now) {

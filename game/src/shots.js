@@ -1,10 +1,11 @@
 // PETIR SENJA — shots.js
 // One job: deterministic scene presets for the 4 screenshots, driven by
-// ?shot=cover|special|goal|fulltime. The game itself is untouched; presets
+// ?shot=cover|special|menu|fulltime. The game itself is untouched; presets
 // only place players, the ball, the clock and the effects, then freeze the
 // frame so a screenshot is a real render of the game's own code.
 
 import { PITCH, GOAL_Y, TEAMS } from './config.js';
+import { matchRating } from './fulltime.js';
 
 export function applyShotPreset(state, name) {
   const { players, ball } = state;
@@ -62,6 +63,12 @@ export function applyShotPreset(state, name) {
     state.confetti = makeConfetti();
     state.meter.home = 22; state.meter.away = 70;
     state.controlled = fw;
+  } else if (name === 'menu') {
+    // The v5 title menu: DERBY SENJA + LEGEND picked, so the menu shows
+    // its selected states, with the kicker art and feature cards.
+    state.phase = 'title';
+    state.menu = { mode: 1, diff: 2 };
+    state.blink = true;
   } else if (name === 'fulltime') {
     state.phase = 'fulltime';
     state.camMode = 'wide';
@@ -73,6 +80,7 @@ export function applyShotPreset(state, name) {
     state.stats.saves = { home: 3, away: 4 };
     state.stats.specials = { home: 2, away: 1 };
     state.stats.possession = { home: 54, away: 46 };
+    state.rating = matchRating(state);
     state.blink = true;
   }
   state.shotFrozen = true; // every preset frame is frozen: the game renders
