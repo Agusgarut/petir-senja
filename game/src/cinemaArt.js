@@ -8,6 +8,7 @@
 // Gameplay is untouched — this file only draws the frozen manga beat.
 
 import { W, H } from './config.js';
+import { FONT, outlinedText, screamText } from './fonts.js';
 import { ART, artReady, drawCover, drawCrowdBand, drawArtFace, framePanel } from './art.js';
 
 // Panel geometry on the 1280x720 frame.
@@ -112,14 +113,12 @@ function duarBurst(ctx, cx, cy, p) {
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 6;
   ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'italic 900 76px Arial, sans-serif';
+  // The shout is a Bangers screamer with a hot gold glow — it has to
+  // hit as hard as the lightning ball does.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('DUAR!', 0, -18);
-  ctx.fillStyle = '#FFD23F';
-  ctx.font = '900 34px Arial, sans-serif';
-  ctx.fillText('PETIR!', 0, 44);
+  screamText(ctx, 'DUAR!', 0, -18, FONT.display(84), '#FFFFFF', 8, '#FFD23F');
+  outlinedText(ctx, 'PETIR!', 0, 44, FONT.display(40), '#FFD23F', '#101828', 6);
   ctx.restore();
 }
 
@@ -169,7 +168,7 @@ function facePanel(ctx, p) {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#101828';
-  ctx.font = '900 21px Arial, sans-serif';
+  ctx.font = FONT.dialog(21);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('FAJAR!', bx + bw / 2, by + 30);
@@ -210,7 +209,7 @@ function fallbackPanels(ctx) {
   ctx.fillRect(KICKER.x, KICKER.y, KICKER.w, KICKER.h);
   ctx.fillRect(KEEPER.x, KEEPER.y, KEEPER.w, KEEPER.h);
   ctx.fillStyle = '#FFD23F';
-  ctx.font = '900 44px Arial, sans-serif';
+  ctx.font = FONT.display(48);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('TENDANGAN PETIR!', W / 2, KICKER.y + KICKER.h / 2);

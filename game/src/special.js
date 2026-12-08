@@ -5,6 +5,7 @@
 // giant shout — then the ball rockets at the goal with a light trail.
 
 import { PITCH, GOAL_Y, TUNE, W, H } from './config.js';
+import { FONT } from './fonts.js';
 import { kickBall } from './ball.js';
 
 export function triggerSpecial(state, shooter) {
@@ -86,7 +87,7 @@ export function drawSpecial(ctx, state) {
     ctx.fillStyle = '#E11D48';
     ctx.strokeStyle = '#101828';
     ctx.lineWidth = 7;
-    ctx.font = '900 54px Arial, sans-serif';
+    ctx.font = FONT.display(58);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeText(pn.label, 0, 6);
@@ -103,7 +104,7 @@ export function drawSpecial(ctx, state) {
   ctx.fillStyle = '#FFFFFF';
   ctx.strokeStyle = '#101828';
   ctx.lineWidth = 6;
-  ctx.font = '900 44px Arial, sans-serif';
+  ctx.font = FONT.display(48);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const shout = `${s.shooter.name} — TENDANGAN PETIR!`;

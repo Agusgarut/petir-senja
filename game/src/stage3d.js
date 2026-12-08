@@ -9,6 +9,7 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 import { PITCH, GOAL, GOAL_Y, TEAMS, TUNE } from './config.js';
+import { FONT } from './fonts.js';
 
 // 2D pitch pixels -> world units. The 2D pitch is 1140 x 560 px centred on
 // (640, 390); the world pitch is 114 x 56 units centred on the origin.
@@ -27,9 +28,12 @@ const PALETTE = ['#F43F5E', '#F59E0B', '#38BDF8', '#A78BFA', '#FDE68A', '#F8FAFC
 // --- toon shading -----------------------------------------------------------
 
 function steppedGradient() {
-  // Four hard bands: shadow, mid, light, highlight.
-  const steps = new Uint8Array([70, 130, 195, 255]);
-  const tex = new THREE.DataTexture(steps, 4, 1, THREE.RedFormat);
+  // Three hard bands — deep shadow, flat mid, hot highlight — so the
+  // cel shading reads as poster-flat bands at screenshot scale, not a
+  // soft gradient. The shadow band starts darker than v5's, and the
+  // mid band is wider, so lit and shaded faces separate hard.
+  const steps = new Uint8Array([48, 140, 255]);
+  const tex = new THREE.DataTexture(steps, 3, 1, THREE.RedFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
@@ -88,10 +92,10 @@ function nameChipTexture(name, num, kit) {
     g.fillStyle = kit;
     g.beginPath(); g.arc(34, h / 2, 22, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#FFFFFF';
-    g.font = '900 26px Arial, sans-serif';
+    g.font = FONT.sans(26);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(num), 34, h / 2 + 1);
-    g.font = '900 30px Arial, sans-serif';
+    g.font = FONT.sans(30);
     g.textAlign = 'left';
     g.fillText(name, 66, h / 2 + 1);
   }, 256, 64);
@@ -101,7 +105,7 @@ function boardTexture(word, bg, fg) {
   return textTexture((g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     g.fillStyle = fg;
-    g.font = '900 44px Arial, sans-serif';
+    g.font = FONT.stencil(44);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(word, w / 2, h / 2 + 2);
   }, 512, 72);
@@ -371,6 +375,10 @@ function makeToonPlayer(pl) {
   legR.position.set(0.42, 0.75, 0);
   legL.castShadow = legR.castShadow = true;
   inkEdges(legL); inkEdges(legR);
+  // Thick ink rims on the limbs too (v6): the edge lines alone read
+  // as 1px hairlines at screenshot scale; the hull shell is what
+  // makes the silhouette pop against the grass.
+  rimmed(legL, 1.18); rimmed(legR, 1.18);
   g.add(legL, legR);
 
   // Torso, flat kit with a darker lower half painted on the front.
@@ -378,6 +386,7 @@ function makeToonPlayer(pl) {
   torso.position.y = 2.45;
   torso.castShadow = true;
   inkEdges(torso);
+  rimmed(torso, 1.08);
   g.add(torso);
   const shade = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.85, 1.17), darkMat);
   shade.position.y = 1.95;
@@ -385,7 +394,7 @@ function makeToonPlayer(pl) {
   // Kit number on the chest, facing the player's front (+z local).
   const numTex = textTexture((c, w, h) => {
     c.fillStyle = '#FFFFFF';
-    c.font = '900 64px Arial, sans-serif';
+    c.font = FONT.sans(64);
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.strokeStyle = '#101828'; c.lineWidth = 8;
     c.strokeText(String(pl.num), w / 2, h / 2);
@@ -406,13 +415,14 @@ function makeToonPlayer(pl) {
   armR.position.set(1.28, 2.5, 0);
   armL.castShadow = armR.castShadow = true;
   inkEdges(armL); inkEdges(armR);
+  rimmed(armL, 1.18); rimmed(armR, 1.18);
   g.add(armL, armR);
 
   // Head: skin sphere, dark hair cap, trim headband.
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.78, 18, 14), skinMat);
   head.position.y = 4.05;
   head.castShadow = true;
-  rimmed(head, 1.08);
+  rimmed(head, 1.13);
   g.add(head);
   const hair = new THREE.Mesh(
     new THREE.SphereGeometry(0.82, 18, 12),
@@ -462,7 +472,7 @@ function makeToonBall() {
     new THREE.MeshToonMaterial({ map: tex, gradientMap: GRADIENT }),
   );
   ball.castShadow = true;
-  rimmed(ball, 1.06);
+  rimmed(ball, 1.10);
   g.add(ball);
   // Blob shadow on the ground: shrinks and fades as the ball rises.
   const blob = new THREE.Mesh(
@@ -510,9 +520,10 @@ export function initStage(canvas) {
   camera.lookAt(0, 0, -2);
 
   // Warm key light with shadows + cool sky fill, anime poster contrast.
-  const hemi = new THREE.HemisphereLight(0x8FB8FF, 0x1E4D2B, 0.95);
+  // Stronger key than v5 so the three toon bands separate hard.
+  const hemi = new THREE.HemisphereLight(0x8FB8FF, 0x1E4D2B, 0.85);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xFFF2CC, 1.7);
+  const sun = new THREE.DirectionalLight(0xFFF2CC, 1.9);
   sun.position.set(45, 85, 35);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);

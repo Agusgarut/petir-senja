@@ -9,6 +9,7 @@
 // text or concepts in it.
 
 import { W, H, TEAMS, DIFF } from './config.js';
+import { FONT, outlinedText } from './fonts.js';
 import { ART, drawCover, drawCrowdBand, drawArtFace } from './art.js';
 
 const INK = '#101828';
@@ -95,22 +96,17 @@ function drawTitleBackdrop(ctx) {
 function drawTitleHead(ctx) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  // Big title with ink outline.
-  ctx.font = '900 78px Arial, sans-serif';
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 10;
-  ctx.strokeText('PETIR SENJA', 40, 92);
-  ctx.fillStyle = RED;
-  ctx.fillText('PETIR SENJA', 40, 92);
+  // Big title: Bangers screamer, red fill, thick ink outline.
+  outlinedText(ctx, 'PETIR SENJA', 40, 92, FONT.display(78), RED, INK, 10);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 25px Arial, sans-serif';
+  ctx.font = FONT.stencil(25);
   ctx.fillText('— ANIME SOCCER CLASH —', 42, 146);
   ctx.fillStyle = GOLD;
-  ctx.font = '700 17px Arial, sans-serif';
+  ctx.font = FONT.dialog(17);
   ctx.fillText('Tendangan petir, panel manga, stamina yang terasa.', 42, 180);
   // Matchup chips.
   const cy = 216;
-  ctx.font = '900 19px Arial, sans-serif';
+  ctx.font = FONT.stencil(19);
   ctx.textAlign = 'center';
   ctx.fillStyle = TEAMS.home.kit;
   ctx.fillRect(40, cy - 20, 268, 40);
@@ -120,14 +116,14 @@ function drawTitleHead(ctx) {
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText('ELS  •  ELANG SENJA', 174, cy + 1);
   ctx.fillStyle = GOLD;
-  ctx.font = '900 24px Arial, sans-serif';
+  ctx.font = FONT.display(26);
   ctx.fillText('VS', 340, cy + 1);
   ctx.fillStyle = TEAMS.away.kit;
   ctx.fillRect(372, cy - 20, 268, 40);
   ctx.strokeStyle = '#FFFFFF';
   ctx.strokeRect(372, cy - 20, 268, 40);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 19px Arial, sans-serif';
+  ctx.font = FONT.stencil(19);
   ctx.fillText('BDB  •  BADAI BIRU', 506, cy + 1);
 }
 
@@ -175,7 +171,7 @@ function drawCardDiagram(ctx, idx, cx, cy) {
       ctx.lineWidth = 3;
       ctx.strokeRect(-24, -30, 48, 60);
       ctx.fillStyle = RED;
-      ctx.font = '900 11px Arial, sans-serif';
+      ctx.font = FONT.sans(11);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(labels[i], 0, 1);
@@ -230,18 +226,18 @@ function drawFeatureCards(ctx) {
     ctx.fillStyle = RED;
     ctx.fillRect(x, y0, 34, 30);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 18px Arial, sans-serif';
+    ctx.font = FONT.sans(18);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(i + 1), x + 17, y0 + 16);
     // Title + diagram + description.
     ctx.fillStyle = GOLD;
-    ctx.font = '900 16px Arial, sans-serif';
+    ctx.font = FONT.sans(16);
     ctx.textAlign = 'left';
     ctx.fillText(card.title, x + 12, y0 + 48);
     drawCardDiagram(ctx, i, x + cw / 2, y0 + 92);
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '400 13px Arial, sans-serif';
+    ctx.font = FONT.dialog(13);
     ctx.fillText(card.lines[0], x + 12, y0 + 138);
     ctx.fillText(card.lines[1], x + 12, y0 + 156);
   });
@@ -251,7 +247,7 @@ function drawFeatureCards(ctx) {
 
 function drawOptionRow(ctx, label, y, rects, names, selected) {
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 15px Arial, sans-serif';
+  ctx.font = FONT.sans(15);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 40, y - 12);
@@ -263,7 +259,7 @@ function drawOptionRow(ctx, label, y, rects, names, selected) {
     ctx.lineWidth = on ? 3.5 : 2.5;
     ctx.strokeRect(r.x, r.y, r.w, r.h);
     ctx.fillStyle = on ? INK : '#FFFFFF';
-    ctx.font = '900 19px Arial, sans-serif';
+    ctx.font = FONT.stencil(19);
     ctx.textAlign = 'center';
     ctx.fillText(names[i], r.x + r.w / 2, r.y + r.h / 2 + 1);
   });
@@ -276,11 +272,9 @@ function drawKickOff(ctx, state) {
   ctx.strokeStyle = state.blink ? GOLD : '#FFFFFF';
   ctx.lineWidth = state.blink ? 5 : 3.5;
   ctx.strokeRect(r.x, r.y, r.w, r.h);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 30px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('KICK OFF   [ENTER]', r.x + r.w / 2, r.y + r.h / 2 + 1);
+  outlinedText(ctx, 'KICK OFF   [ENTER]', r.x + r.w / 2, r.y + r.h / 2 + 1, FONT.display(36), '#FFFFFF', INK, 7);
 }
 
 function drawHeroPanel(ctx) {
@@ -304,7 +298,7 @@ function drawHeroPanel(ctx) {
   ctx.fillStyle = RED;
   ctx.fillRect(-w / 2, h / 2 - 48, w, 48);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 22px Arial, sans-serif';
+  ctx.font = FONT.stencil(22);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('FAJAR #9 — TENDANGAN PETIR', 0, h / 2 - 24);
@@ -319,7 +313,7 @@ function drawHeroPanel(ctx) {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = '900 16px Arial, sans-serif';
+  ctx.font = FONT.dialog(16);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('AYO, MENANG', 901, 66);
@@ -335,7 +329,7 @@ export function drawTitleMenu(ctx, state) {
   drawKickOff(ctx, state);
   drawHeroPanel(ctx);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = '700 14px Arial, sans-serif';
+  ctx.font = FONT.sans(14);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('WASD gerak  •  SPACE umpan  •  X tembak  •  SHIFT sprint  •  E PETIR  •  TAB taktik', W / 2, 706);

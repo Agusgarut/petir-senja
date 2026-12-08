@@ -1,4 +1,16 @@
 /* PETIR SENJA — style.css: page chrome only. The game draws itself on canvas. */
+
+/* The game's type system: five SIL OFL faces, vendored locally under
+   vendor/fonts/ — loaded from relative paths only, zero network.
+   Bangers screams, Black Ops One runs the HUD, Share Tech Mono is
+   the clock, Comic Neue Bold talks in the bubbles, Archivo Black
+   carries the action bar and buttons. */
+@font-face { font-family: 'Bangers'; src: url('vendor/fonts/Bangers-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Black Ops One'; src: url('vendor/fonts/BlackOpsOne-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Share Tech Mono'; src: url('vendor/fonts/ShareTechMono-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Comic Neue'; src: url('vendor/fonts/ComicNeue-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Archivo Black'; src: url('vendor/fonts/ArchivoBlack-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }
+
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: #071426; }
 body {
@@ -6,7 +18,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Archivo Black', Arial, Helvetica, sans-serif;
 }
 main { text-align: center; padding: 12px; }
 /* The two canvases share one box: the 3D scene below, the 2D overlay

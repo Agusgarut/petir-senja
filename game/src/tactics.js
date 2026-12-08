@@ -10,6 +10,7 @@
 // user pointed at.
 
 import { W, H, PITCH, GOAL_Y, TEAMS, FORMATIONS, MENTALITY } from './config.js';
+import { FONT } from './fonts.js';
 import { gameClock } from './hud.js';
 import { applyFormationAndTeleport } from './players.js';
 
@@ -117,7 +118,7 @@ function drawMiniPitch(ctx, state) {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 10px Arial, sans-serif';
+    ctx.font = FONT.sans(10);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(String(pl.num), p.x, p.y + 0.5);
@@ -144,7 +145,7 @@ function drawMiniPitch(ctx, state) {
 
 function drawPitchLegend(ctx) {
   const y = 474;
-  ctx.font = '700 13px Arial, sans-serif';
+  ctx.font = FONT.sans(13);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   // Gold dashed sample.
@@ -173,7 +174,7 @@ function drawPitchLegend(ctx) {
 function drawTelemetry(ctx, state) {
   const s = state.stats;
   ctx.fillStyle = GOLD;
-  ctx.font = '900 15px Arial, sans-serif';
+  ctx.font = FONT.stencil(15);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('TELEMETRI LANGSUNG', 680, 124);
@@ -188,7 +189,7 @@ function drawTelemetry(ctx, state) {
     const tot = row.hv + row.av;
     const frac = tot === 0 ? 0.5 : row.hv / tot;
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 14px Arial, sans-serif';
+    ctx.font = FONT.sans(14);
     ctx.textAlign = 'left';
     ctx.fillText(row.label, 680, y);
     // Split bar: home orange from the left, away blue from the right.
@@ -200,7 +201,7 @@ function drawTelemetry(ctx, state) {
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(bx, y - bh / 2, bw, bh);
-    ctx.font = '900 14px Arial, sans-serif';
+    ctx.font = FONT.sans(14);
     ctx.textAlign = 'right';
     ctx.fillStyle = GOLD;
     ctx.fillText(`${row.hv}${row.unit}`, bx - 8, y);
@@ -215,7 +216,7 @@ function drawTelemetry(ctx, state) {
 
 function drawSelector(ctx, label, y, rects, names, selected, desc) {
   ctx.fillStyle = GOLD;
-  ctx.font = '900 15px Arial, sans-serif';
+  ctx.font = FONT.stencil(15);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 680, y);
@@ -227,12 +228,12 @@ function drawSelector(ctx, label, y, rects, names, selected, desc) {
     ctx.lineWidth = on ? 3.5 : 2;
     ctx.strokeRect(r.x, r.y, r.w, r.h);
     ctx.fillStyle = on ? INK : '#FFFFFF';
-    ctx.font = '900 16px Arial, sans-serif';
+    ctx.font = FONT.stencil(16);
     ctx.textAlign = 'center';
     ctx.fillText(names[i], r.x + r.w / 2, r.y + r.h / 2 + 1);
   });
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = '400 13px Arial, sans-serif';
+  ctx.font = FONT.dialog(13);
   ctx.textAlign = 'left';
   ctx.fillText(desc, 680, y + 74);
 }
@@ -246,14 +247,15 @@ export function drawTactics(ctx, state) {
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 4;
   ctx.strokeRect(PANEL.x, PANEL.y, PANEL.w, PANEL.h);
-  // Header: title left, score + clock + mode right.
+  // Header: title left, score + clock + mode right. The score line
+  // is mono so the clock digits never jump while it ticks.
   ctx.fillStyle = GOLD;
-  ctx.font = '900 28px Arial, sans-serif';
+  ctx.font = FONT.stencil(28);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('TAKTIK — ELANG SENJA', 90, 72);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 19px Arial, sans-serif';
+  ctx.font = FONT.mono(19);
   ctx.textAlign = 'right';
   const modeTag = state.mode === 'derby' ? 'DERBY SENJA' : 'LAGA CEPAT';
   ctx.fillText(`ELS ${state.score.home} - ${state.score.away} BDB  •  ${gameClock(state)}  •  ${modeTag}`, 1190, 72);
@@ -279,11 +281,11 @@ export function drawTactics(ctx, state) {
   ctx.lineWidth = 4;
   ctx.strokeRect(RESUME_RECT.x, RESUME_RECT.y, RESUME_RECT.w, RESUME_RECT.h);
   ctx.fillStyle = INK;
-  ctx.font = '900 26px Arial, sans-serif';
+  ctx.font = FONT.display(30);
   ctx.textAlign = 'center';
   ctx.fillText('LANJUT MAIN   [TAB]', RESUME_RECT.x + RESUME_RECT.w / 2, RESUME_RECT.y + 33);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = '700 14px Arial, sans-serif';
+  ctx.font = FONT.sans(14);
   ctx.fillText('1/2/3 ganti formasi  •  ←/→ ganti mentalitas  •  TAB lanjut main', W / 2, 664);
 }
 

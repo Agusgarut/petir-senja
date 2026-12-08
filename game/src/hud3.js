@@ -7,6 +7,7 @@
 // this file only draws the live match frame.
 
 import { W, H, TEAMS } from './config.js';
+import { FONT, screamText } from './fonts.js';
 import { gameClock } from './hud.js';
 import { drawArtFace } from './art.js';
 
@@ -40,7 +41,7 @@ function drawScoreboard(ctx, state) {
   // Team names with the score block between them.
   ctx.textBaseline = 'middle';
   ctx.fillStyle = INK;
-  ctx.font = '900 24px Arial, sans-serif';
+  ctx.font = FONT.stencil(24);
   ctx.textAlign = 'left';
   ctx.fillText(TEAMS.home.name, 22, 30);
   ctx.textAlign = 'right';
@@ -49,11 +50,11 @@ function drawScoreboard(ctx, state) {
   ctx.fillStyle = INK;
   ctx.fillRect(238, 10, 108, 42);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 30px Arial, sans-serif';
+  ctx.font = FONT.stencil(30);
   ctx.textAlign = 'center';
   ctx.fillText(`${state.score.home} - ${state.score.away}`, 292, 32);
-  // The huge blocky clock.
-  ctx.font = '900 64px Arial, sans-serif';
+  // The huge blocky clock — Share Tech Mono, so the digits never jump.
+  ctx.font = FONT.mono(64);
   ctx.textAlign = 'left';
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 9;
@@ -80,7 +81,7 @@ function drawGauge(ctx, state) {
   ctx.stroke();
   // Label + lightning bolt.
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 24px Arial, sans-serif';
+  ctx.font = FONT.stencil(24);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('PETIR', x0 + 14, y0 + gh / 2 + 1);
@@ -102,19 +103,33 @@ function drawGauge(ctx, state) {
   ctx.fillStyle = 'rgba(11,30,58,0.85)';
   ctx.fillRect(ax - 3, ay - 12, aw + 6, ah + 20);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 10px Arial, sans-serif';
+  ctx.font = FONT.sans(10);
   ctx.textAlign = 'left';
   ctx.fillText('PETIR BADAI BIRU', ax, ay - 2);
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(ax, ay, aw, ah);
   ctx.fillStyle = '#2563EB';
   ctx.fillRect(ax, ay, aw * Math.max(0, Math.min(1, state.meter.away / 100)), ah);
-  // Ready shout last, so the away bar never paints over it.
+  // Ready shout last, so the away bar never paints over it — and
+  // on a dark pill (v6): the text sits over the busy crowd band in
+  // the special frame, and without a backing it drowned in the
+  // panorama. The pill clears the away bar above it and the kicker
+  // panel below it.
   if (ready) {
+    const pillW = 190, pillH = 30;
+    const pillX = x0 + gw / 2 - pillW / 2, pillY = y0 + gh + 42;
+    ctx.fillStyle = 'rgba(11,30,58,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#FFD23F';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
     ctx.fillStyle = '#FFD23F';
-    ctx.font = '900 16px Arial, sans-serif';
+    ctx.font = FONT.sans(16);
     ctx.textAlign = 'center';
-    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, y0 + gh + 18);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, pillY + pillH / 2 + 1);
   }
 }
 
@@ -189,7 +204,7 @@ function drawFacePanel(ctx, state) {
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = '900 15px Arial, sans-serif';
+  ctx.font = FONT.dialog(15);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   lines.forEach((ln, i) => ctx.fillText(ln, bx + bw / 2, by + 26 + i * 24));
@@ -204,6 +219,17 @@ const ACTIONS = [
   { key: '[S]', name: 'SPECIAL SHOT', hint: 'E', color: '#E11D48', expr: 'shout', special: true },
   { key: '[T]', name: 'TACKLE', hint: 'SHIFT', color: '#2563EB', expr: 'fierce' },
 ];
+
+// Shrink a bold-sans label one pixel at a time until it fits maxW.
+// The caller owns fillStyle / align / baseline; this only sets font.
+function fitLabel(ctx, text, maxW, startPx) {
+  let px = startPx;
+  ctx.font = FONT.sans(px);
+  while (px > 12 && ctx.measureText(text).width > maxW) {
+    px -= 1;
+    ctx.font = FONT.sans(px);
+  }
+}
 
 function drawActionBar(ctx, state) {
   const y0 = H - 104, ph = 94, pw = 305, gap = 6;
@@ -239,13 +265,16 @@ function drawActionBar(ctx, state) {
     ctx.clip();
     drawArtFace(ctx, x + pw - 56, y0 + ph / 2 + 14, 76, a.expr);
     ctx.restore();
-    // Label + key hint on the left.
+    // Label + key hint on the left. Archivo Black runs wider than
+    // the Arial it replaced, so the label shrinks until it fits the
+    // space left of the portrait — "[S] SPECIAL SHOT" clipped under
+    // the portrait at a fixed 21px.
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.font = '900 21px Arial, sans-serif';
+    fitLabel(ctx, `${a.key} ${a.name}`, pw - 130, 21);
     ctx.fillText(`${a.key} ${a.name}`, x + 14, y0 + 34);
-    ctx.font = '700 13px Arial, sans-serif';
+    ctx.font = FONT.sans(13);
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.fillText(a.hint, x + 14, y0 + 64);
     if (a.special) {
@@ -256,7 +285,7 @@ function drawActionBar(ctx, state) {
       ctx.fillRect(x + 14, y0 + ph - 16, (pw - 140) * Math.max(0, Math.min(1, state.meter.home / 100)), 7);
       if (ready) {
         ctx.fillStyle = '#FFD23F';
-        ctx.font = '900 14px Arial, sans-serif';
+        ctx.font = FONT.sans(14);
         ctx.fillText('SIAP!', x + 14, y0 + ph - 26);
       }
     }
@@ -273,7 +302,7 @@ function drawStamina(ctx, state) {
   ctx.fillStyle = 'rgba(11,30,58,0.85)';
   ctx.fillRect(x - 6, y - 18, w + 12, h + 26);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 11px Arial, sans-serif';
+  ctx.font = FONT.stencil(11);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(`STAMINA  ${pl.name} #${pl.num}`, x, y - 4);
@@ -305,13 +334,15 @@ function drawBanner3(ctx, banner) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 32px Arial, sans-serif';
+  // The shout itself is a Bangers screamer: thick ink outline, white
+  // fill, hot glow — it has to read as a roar, not a label.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(banner.text, W / 2, by + bh / 2 + 1);
+  screamText(ctx, banner.text, W / 2, by + bh / 2 + 1, FONT.display(40), '#FFFFFF', 7,
+    banner.color === '#2563EB' ? '#38BDF8' : '#FFD23F');
   if (banner.sub) {
-    ctx.font = '700 15px Arial, sans-serif';
+    ctx.font = FONT.sans(15);
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillText(banner.sub, W / 2, by + bh + 22);
   }
   ctx.restore();

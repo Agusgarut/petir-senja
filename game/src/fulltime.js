@@ -7,6 +7,7 @@
 // possession — no made-up numbers anywhere.
 
 import { W, H, TEAMS } from './config.js';
+import { FONT, outlinedText } from './fonts.js';
 
 const INK = '#101828';
 const PAPER = '#FFF6DB';
@@ -53,18 +54,22 @@ function drawStatBoxes(ctx, state) {
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y, bw, h);
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.font = '700 11px Arial, sans-serif';
+    ctx.font = FONT.stencil(11);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(b.label, x + 10, y + 12);
     ctx.fillStyle = GOLD;
-    ctx.font = '900 19px Arial, sans-serif';
+    // The rating value is a screamer; the other two are bold sans.
+    ctx.font = b.label === 'RATING' ? FONT.display(22) : FONT.sans(19);
     ctx.fillText(b.value, x + 10, y + 29);
   });
 }
 
 export function drawFullTimeV5(ctx, state) {
-  ctx.fillStyle = 'rgba(5,8,20,0.78)';
+  // Lighter dim than v5 (0.55, was 0.78): the night stadium, pitch
+  // and crowd now read through behind the card instead of a flat dark
+  // void, so the screen feels like the end of a real match.
+  ctx.fillStyle = 'rgba(5,8,20,0.55)';
   ctx.fillRect(0, 0, W, H);
   const { x: px, y: py, w: pw, h: ph } = CARD;
   // Paper card.
@@ -73,14 +78,12 @@ export function drawFullTimeV5(ctx, state) {
   ctx.lineWidth = 6;
   ctx.fillRect(px, py, pw, ph);
   ctx.strokeRect(px, py, pw, ph);
-  // Red header.
+  // Red header: FULL TIME! as a Bangers screamer, white on red.
   ctx.fillStyle = RED;
   ctx.fillRect(px, py, pw, 64);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 34px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FULL TIME!', W / 2, py + 33);
+  outlinedText(ctx, 'FULL TIME!', W / 2, py + 33, FONT.display(40), '#FFFFFF', INK, 6);
   // Rating badge: gold circle overlapping the header's top-right.
   const rating = state.rating || matchRating(state);
   const bx = px + pw - 40, by = py + 8;
@@ -92,13 +95,13 @@ export function drawFullTimeV5(ctx, state) {
   ctx.lineWidth = 4;
   ctx.stroke();
   ctx.fillStyle = INK;
-  ctx.font = '900 30px Arial, sans-serif';
+  ctx.font = FONT.display(34);
   ctx.fillText(rating, bx, by + 1);
   // Score + winner.
   ctx.fillStyle = INK;
-  ctx.font = '900 44px Arial, sans-serif';
+  ctx.font = FONT.stencil(44);
   ctx.fillText(`${TEAMS.home.short}  ${state.score.home} — ${state.score.away}  ${TEAMS.away.short}`, W / 2, py + 112);
-  ctx.font = '700 17px Arial, sans-serif';
+  ctx.font = FONT.sans(17);
   const winner = state.score.home > state.score.away ? 'ELANG SENJA MENANG!'
     : state.score.away > state.score.home ? 'BADAI BIRU MENANG!' : 'IMBANG — SAMA KUAT!';
   ctx.fillStyle = RED;
@@ -112,7 +115,7 @@ export function drawFullTimeV5(ctx, state) {
     ['Tendangan petir', state.stats.specials.home, state.stats.specials.away],
     ['Penguasaan', `${state.stats.possession.home}%`, `${state.stats.possession.away}%`],
   ];
-  ctx.font = '700 16px Arial, sans-serif';
+  ctx.font = FONT.sans(16);
   let ry = py + 182;
   for (const [label, hv, av] of rows) {
     ctx.fillStyle = INK;
@@ -137,7 +140,7 @@ export function drawFullTimeV5(ctx, state) {
   ctx.lineWidth = 3;
   ctx.strokeRect(BTN_AGAIN.x, BTN_AGAIN.y, BTN_AGAIN.w, BTN_AGAIN.h);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = '900 19px Arial, sans-serif';
+  ctx.font = FONT.sans(19);
   // drawStatBoxes leaves textAlign at 'left'; the buttons and the
   // footer below are centred, so set it explicitly here.
   ctx.textAlign = 'center';
@@ -149,9 +152,12 @@ export function drawFullTimeV5(ctx, state) {
   ctx.strokeRect(BTN_TITLE.x, BTN_TITLE.y, BTN_TITLE.w, BTN_TITLE.h);
   ctx.fillStyle = '#FFFFFF';
   ctx.fillText('TITLE  [ESC]', BTN_TITLE.x + BTN_TITLE.w / 2, BTN_TITLE.y + 29);
-  ctx.fillStyle = 'rgba(16,24,40,0.6)';
-  ctx.font = '700 13px Arial, sans-serif';
-  ctx.fillText('R juga bisa untuk main lagi', W / 2, py + ph - 10);
+  // The R shortcut lives BELOW the card now (v6): inside the card it
+  // sat 10px from the bottom edge and read as cramped. Out here, on
+  // the dimmed stadium with clear space above it, it breathes.
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = FONT.sans(13);
+  ctx.fillText('R juga bisa untuk main lagi', W / 2, py + ph + 28);
 }
 
 export function handleFullTimeClick(state, x, y) {

@@ -10,6 +10,7 @@ import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './
 import { triggerSpecial, updateSpecial } from './special.js';
 import { drawCinemaArt } from './cinemaArt.js';
 import { loadArt } from './art.js';
+import { loadFonts } from './fonts.js';
 import { drawMatchFrame } from './hud3.js';
 import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
 import { gameClock } from './hud.js';
@@ -29,7 +30,9 @@ import { initStage, drawStage3D } from './stage3d.js';
 const canvas = document.getElementById('game');
 const overlay = document.getElementById('hud');
 const ctx = overlay.getContext('2d');
-initStage(canvas);
+// The 3D stage is built after the fonts load (see the boot chain at
+// the bottom): its name chips and ad boards are painted with the
+// vendored faces, and building it early would freeze Arial into them.
 
 export function newState() {
   const players = makePlayers();
@@ -420,6 +423,11 @@ if (shot) {
   state.shotFrozen = true;
   if (shot === 'cover') state.phase = 'play';
 }
-// Art loads first so screenshots never catch a half-drawn frame; the
-// 4s loadArt timeout still starts the game if a file is missing.
-loadArt().then(() => { window.__ready = true; requestAnimationFrame(frame); });
+// Art and fonts load first so screenshots never catch a half-drawn
+// frame or a fallback font; both loaders time out on their own, so a
+// missing file can never hang the game.
+Promise.all([loadArt(), loadFonts()]).then(() => {
+  initStage(canvas);
+  window.__ready = true;
+  requestAnimationFrame(frame);
+});
