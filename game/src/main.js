@@ -111,6 +111,13 @@ let state = newState();
 const input = makeInput(canvas);
 let last = performance.now();
 
+// Unlock audio on the very first tap, touch or key, so the kickoff
+// whistle is actually audible on a phone instead of being swallowed
+// by the browser's autoplay policy.
+for (const ev of ['pointerdown', 'touchstart', 'keydown']) {
+  window.addEventListener(ev, () => ensureAudio(), { passive: true });
+}
+
 // Test / screenshot hooks. The game never reads these in normal play.
 window.__game = {
   state: () => state,
@@ -147,6 +154,7 @@ function toggleLang() {
 }
 
 function startMatch() {
+  ensureAudio();
   // Title picks survive a restart: the player keeps their mode,
   // difficulty, formation and mentality from match to match.
   const keep = {

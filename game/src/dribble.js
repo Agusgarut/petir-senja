@@ -8,9 +8,9 @@
 // loose touch first can steal it and a sharp turn can leave it
 // behind. Standing still, the ball settles at the carrier's feet.
 
-const COLLECT_RADIUS = 31;
-const REST_RADIUS = 58;
-const LOSE_RADIUS = 118;
+const COLLECT_RADIUS = 25;
+const REST_RADIUS = 52;
+const LOSE_RADIUS = 104;
 const STILL_SPEED = 26;
 
 export function ballWithinReach(ball, carrier, reach = 52) {
@@ -61,7 +61,7 @@ export function releaseBall(ball) {
 
 function settleAtFeet(ball, carrier, dt) {
   const tx = carrier.x + carrier.face * 19;
-  const ty = carrier.y + 8;
+  const ty = carrier.y;
   const blend = 1 - Math.exp(-11 * dt);
   ball.x += (tx - ball.x) * blend;
   ball.y += (ty - ball.y) * blend;
@@ -77,21 +77,23 @@ function knockAhead(ball, carrier, touch, speed) {
   const sprinting = speed > 205;
   // Lead is relative speed, not a fixed teleport distance. Friction
   // eats it while the carrier runs on, so the visible gap opens after
-  // the touch and closes again at collection. Sprinting buys ground
-  // with a longer, riskier touch.
-  const lead = sprinting ? 286 : 176;
-  // A small correction toward the carrier's running lane keeps a
-  // diagonal touch from drifting sideways forever, while preserving
-  // the lag when he cuts sharply across the ball's old line.
-  const laneX = carrier.x + ux * 24;
-  const laneY = carrier.y + uy * 8;
-  const corrX = (laneX - ball.x) * 0.9;
-  const corrY = (laneY - ball.y) * 0.9;
+  // the touch and closes again at collection. The leads are short:
+  // a jog touch stays within a stride of the boots, and even a
+  // sprint touch is collectable without a lunge — control first,
+  // ground second. Sprinting still separates clearly further.
+  const lead = sprinting ? 176 : 88;
+  // A firm correction toward the carrier's running lane pulls the
+  // touch back onto his line after a cut, so a sharp turn keeps the
+  // ball near instead of stranding it on the old line.
+  const laneX = carrier.x + ux * 22;
+  const laneY = carrier.y + uy * 22;
+  const corrX = (laneX - ball.x) * 1.5;
+  const corrY = (laneY - ball.y) * 1.5;
   ball.vx = ux * (speed + lead) + corrX;
   ball.vy = uy * (speed + lead) + corrY;
   ball.z = 0;
   ball.vz = 0;
-  touch.cooldown = sprinting ? 0.34 : 0.27;
+  touch.cooldown = sprinting ? 0.24 : 0.18;
   touch.count += 1;
   touch.lastLead = lead;
   touch.sprinting = sprinting;

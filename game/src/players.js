@@ -101,12 +101,16 @@ export function movePlayer(pl, tx, ty, dt, sprint) {
   const want = d < 1 ? 0 : Math.min(top, d * 5);
   const wx = d < 1 ? 0 : (dx / d) * want;
   const wy = d < 1 ? 0 : (dy / d) * want;
-  // Legs ramp: velocity chases the wanted velocity under an
-  // acceleration limit, so nobody is at full speed the frame he
-  // turns, and nobody stops dead the frame he arrives.
+  // Tight legs: velocity chases the wanted velocity fast, and any
+  // slow-down or direction reversal brakes harder still, so a turn
+  // plants and goes instead of carving a wide, slippery arc. The
+  // same limits bind the AI, so nobody ice-skates.
   const dvx = wx - pl.vx, dvy = wy - pl.vy;
   const dv = Math.hypot(dvx, dvy);
-  const maxDv = TUNE.playerAccel * dt;
+  const curSpeed = Math.hypot(pl.vx, pl.vy);
+  const reversing = curSpeed > 30 && (wx * pl.vx + wy * pl.vy) < 0;
+  const braking = reversing || want < curSpeed - 6;
+  const maxDv = (braking ? TUNE.playerBrake : TUNE.playerAccel) * dt;
   if (dv <= maxDv) {
     pl.vx = wx; pl.vy = wy;
   } else {
@@ -119,13 +123,18 @@ export function movePlayer(pl, tx, ty, dt, sprint) {
   clampToPitch(pl);
 }
 
-// No input: the controlled player pulls up over a few strides instead
-// of freezing mid-run the frame the keys come up.
+// No input: plant a foot and stop inside one stride. A linear
+// brake (not an exponential glide) is what makes releasing the
+// stick feel precise instead of icy.
 export function coastPlayer(pl, dt) {
-  const damp = Math.exp(-6 * dt);
-  pl.vx *= damp;
-  pl.vy *= damp;
-  if (Math.hypot(pl.vx, pl.vy) < 4) { pl.vx = 0; pl.vy = 0; }
+  const speed = Math.hypot(pl.vx, pl.vy);
+  if (speed > 0) {
+    const next = Math.max(0, speed - TUNE.coastBrake * dt);
+    const scale = next / speed;
+    pl.vx *= scale;
+    pl.vy *= scale;
+    if (next < 6) { pl.vx = 0; pl.vy = 0; }
+  }
   pl.x += pl.vx * dt;
   pl.y += pl.vy * dt;
   clampToPitch(pl);

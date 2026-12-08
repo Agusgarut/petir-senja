@@ -69,18 +69,25 @@ export function sfxKick(power) {
   tone(90, 0.12, 'sine', 0.2);
 }
 
+// The referee blast that starts play: loud, trilled, unmistakable
+// over the crowd bed even on a phone speaker. ensureAudio first so
+// a context unlocked by the start tap is resumed, never silent.
 export function sfxWhistle(long) {
-  tone(2350, long ? 0.7 : 0.28, 'square', 0.05);
-  tone(2450, long ? 0.7 : 0.28, 'square', 0.04);
-  if (long) { tone(2350, 0.5, 'square', 0.05, 0.75); tone(2450, 0.5, 'square', 0.04, 0.75); }
+  ensureAudio();
+  const dur = long ? 0.7 : 0.45;
+  tone(2350, dur, 'square', 0.16);
+  tone(2520, dur, 'square', 0.12);
+  tone(2350, dur * 0.6, 'square', 0.14, dur * 0.45);
+  if (long) { tone(2350, 0.5, 'square', 0.16, 0.75); tone(2520, 0.5, 'square', 0.12, 0.75); }
 }
 
 // Half time: two short blasts, the referee's "that's the break".
 export function sfxHalfWhistle() {
-  tone(2350, 0.22, 'square', 0.05);
-  tone(2450, 0.22, 'square', 0.04);
-  tone(2350, 0.36, 'square', 0.05, 0.3);
-  tone(2450, 0.36, 'square', 0.04, 0.3);
+  ensureAudio();
+  tone(2350, 0.22, 'square', 0.15);
+  tone(2520, 0.22, 'square', 0.11);
+  tone(2350, 0.36, 'square', 0.15, 0.3);
+  tone(2520, 0.36, 'square', 0.11, 0.3);
 }
 
 export function sfxCheer() {

@@ -85,8 +85,10 @@ export const FORMATIONS = [
 export const TUNE = {
   playerSpeed: 168,
   sprintSpeed: 246,
-  playerAccel: 720,   // px/s^2 toward the wanted velocity: legs ramp
-  // up and pull up over ~0.25s instead of snapping to full speed
+  playerAccel: 2400,  // px/s^2 toward the wanted velocity: tight legs,
+  // near top speed in about a tenth of a second, no floaty ramp
+  playerBrake: 3600,  // px/s^2 when slowing or reversing: plants a foot
+  coastBrake: 1500,   // px/s^2 with no input: stops in a stride, no slide
   sprintDrain: 34,     // stamina per second while sprinting
   staminaRegen: 16,    // per second while not sprinting
   tackleRange: 26,

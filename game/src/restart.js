@@ -22,7 +22,8 @@ const HALF_AT = MATCH_REAL_SECONDS / 2; // 45:00 on the match clock
 // renderer is slow — the match clock itself stays frozen throughout.
 const GOAL_BEAT = 2.6; // low goal camera + scorer celebration, then kickoff
 const HALF_BEAT = 2.0;
-const SET_BEAT = 0.9;
+const SET_BEAT = 1.4; // teams set, SIAP banner: long enough to read
+const GO_BEAT = 0.85; // MULAI! flash while the whistle sounds
 
 function standStill(state) {
   for (const pl of state.players) { pl.vx = 0; pl.vy = 0; }
@@ -55,14 +56,17 @@ export function beginHalfTime(state) {
 }
 
 // Teams set for a kickoff: everyone in their own half at their
-// formation anchor, the kicking team's striker on the center spot
-// with the ball. The KICK OFF banner plays, then the whistle.
+// formation anchor, the ball exactly on the center spot, the
+// conceding team's striker just behind it in his own half. The
+// ready banner says wait for the whistle; nobody moves, and the
+// match clock does not run, until the whistle and the MULAI flash.
 export function beginKickoffSet(state, kickTeam) {
   setKickoffFormation(state, kickTeam);
   state.ceremony = { stage: 'set', t: 0, dur: SET_BEAT, kickTeam };
   state.deadBall = true;
   state.banner = {
-    text: tr('banner.kickoff'), sub: '', t: SET_BEAT, color: '#0B1E3A',
+    text: tr('banner.kickoff'), sub: tr('banner.readySub'),
+    t: SET_BEAT, color: '#0B1E3A',
   };
 }
 
@@ -92,9 +96,12 @@ export function setKickoffFormation(state, kickTeam) {
     if (pl.team === kickTeam && pl.role === 'FW') kicker = pl;
   }
   if (kicker) {
-    kicker.x = CENTER_X;
+    // Just inside his own half, ball on the spot in front of him:
+    // every player is strictly on his own side at the whistle.
+    const kdir = attackDirFor(state.half, kickTeam);
+    kicker.x = CENTER_X - kdir * 20;
     kicker.y = GOAL_Y;
-    kicker.face = attackDirFor(state.half, kickTeam);
+    kicker.face = kdir;
     claimBall(ball, kicker, 0);
     ball.lastTouch = kickTeam;
   }
@@ -136,8 +143,27 @@ export function updateCeremony(state, dt) {
     swapSides(state);
     beginKickoffSet(state, c.kickTeam);
   } else {
+    // The whistle moment, recorded before anyone moves: ball on the
+    // center spot, every player in his own half, conceding team at
+    // the ball, clock still frozen. Then the blast + MULAI flash,
+    // and only now does play (and the clock) go live.
+    state.lastKickoff = {
+      kickTeam: c.kickTeam,
+      ballX: state.ball.x,
+      ballY: state.ball.y,
+      owner: state.ball.owner ? state.ball.owner.name : null,
+      ownerTeam: state.ball.owner ? state.ball.owner.team : null,
+      halvesOk: state.players.every((pl) => (
+        attackDirFor(state.half, pl.team) > 0
+          ? pl.x < CENTER_X : pl.x > CENTER_X
+      )),
+      clock: state.clock,
+    };
     state.ceremony = null;
     state.deadBall = false;
+    state.banner = {
+      text: tr('banner.go'), sub: '', t: GO_BEAT, color: '#15803D',
+    };
     sfxWhistle(false);
   }
 }
