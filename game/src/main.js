@@ -11,6 +11,7 @@ import { triggerSpecial, updateSpecial } from './special.js';
 import { drawCinemaArt } from './cinemaArt.js';
 import { loadArt } from './art.js';
 import { loadFonts } from './fonts.js';
+import { loadSprites } from './sprites.js';
 import { drawMatchFrame } from './hud3.js';
 import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
 import { gameClock } from './hud.js';
@@ -463,10 +464,11 @@ if (shot) {
   state.shotFrozen = true;
   if (shot === 'cover') state.phase = 'play';
 }
-// Art and fonts load first so screenshots never catch a half-drawn
-// frame or a fallback font; both loaders time out on their own, so a
-// missing file can never hang the game.
-Promise.all([loadArt(), loadFonts()]).then(() => {
+// Art, fonts and the sprite figures load first so screenshots never
+// catch a half-drawn frame or a fallback font; all three loaders time
+// out on their own, so a missing file can never hang the game. When
+// the sprites fail, the stage falls back to the toon players.
+Promise.all([loadArt(), loadFonts(), loadSprites()]).then(() => {
   initStage(canvas);
   window.__ready = true;
   requestAnimationFrame(frame);

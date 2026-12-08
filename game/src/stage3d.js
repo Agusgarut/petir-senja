@@ -14,6 +14,7 @@ import { tr } from './i18n.js';
 import { ART } from './art.js';
 import { buildCrowdPano, bobCrowdPano } from './crowdPano.js';
 import { makeGhostTrail, syncGhostTrail } from './ballGhosts.js';
+import { SPRITES, spritesReady, spriteKeyFor } from './sprites.js';
 
 // 2D pitch pixels -> world units. The 2D pitch is 1140 x 560 px centred on
 // (640, 390); the world pitch is 114 x 56 units centred on the origin.
@@ -478,6 +479,83 @@ function makeToonPlayer(pl) {
   return g;
 }
 
+// --- 2D anime sprite players -------------------------------------------------
+// v9: the match-view players are camera-facing billboards carrying the
+// generated anime art, not the low-poly block figures. A sprite always
+// faces the camera (THREE.Sprite), so the figure reads from the low
+// broadcast angle; a soft blob shadow and the name chip stay exactly
+// where the toon players had them, and the group scale still follows
+// the cover framing. The sprite is flipped by swapping to its
+// pre-mirrored texture, never by a negative scale.
+
+// Standing height in world units; the width follows the figure's own
+// aspect so a tall run pose stays narrow and the wide dive pose stays
+// flat. A diving keeper lies down: wide and low instead of tall.
+const SPRITE_H = 5.0;
+const SPRITE_W_MAX = 6.2;
+
+function makeSpritePlayer(pl) {
+  const team = TEAMS[pl.team];
+  const kit = pl.role === 'GK' ? team.keeperKit : team.kit;
+  const g = new THREE.Group();
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: null, transparent: true, depthWrite: false,
+  }));
+  spr.center.set(0.5, 0);
+  g.add(spr);
+  // Blob shadow under the feet, same look as the ball's blob.
+  const blob = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 20),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }),
+  );
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.03;
+  blob.scale.set(1.35, 0.9, 1);
+  g.add(blob);
+  const chip = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: nameChipTexture(pl.name, pl.num, kit), transparent: true, depthWrite: false,
+  }));
+  chip.scale.set(7.2, 1.8, 1);
+  chip.position.y = 5.6;
+  g.add(chip);
+  g.userData.isSprite = true;
+  g.userData.parts = { spr, chip };
+  g.userData.spriteKey = '';
+  return g;
+}
+
+// Per-frame sprite sync: pick the art for this player's job, flip it
+// by texture choice, size it from its aspect, and keep the chip
+// counter-scaled in the cover framing like the toon branch does.
+function syncSpritePlayer(g, pl, ps) {
+  const { spr, chip } = g.userData.parts;
+  const key = spriteKeyFor(pl);
+  const art = SPRITES[key];
+  if (!art) return;
+  const diving = pl.role === 'GK' && pl.dive > 0;
+  // Face the run direction; idle players face their attacking end. A
+  // diving keeper faces the dive target instead.
+  let faceLeft;
+  if (diving) {
+    const tx = pl.diveTX ?? pl.diveX ?? pl.x;
+    faceLeft = tx < pl.x;
+  } else if (Math.hypot(pl.vx, pl.vy) > 12) {
+    faceLeft = pl.vx < 0;
+  } else {
+    faceLeft = pl.face < 0;
+  }
+  spr.material.map = faceLeft ? art.texFlip : art.tex;
+  spr.material.needsUpdate = true;
+  if (diving) {
+    spr.scale.set(SPRITE_W_MAX, SPRITE_W_MAX / art.aspect, 1);
+  } else {
+    spr.scale.set(Math.min(SPRITE_W_MAX, SPRITE_H * art.aspect), SPRITE_H, 1);
+  }
+  chip.scale.set(7.2 / ps, 1.8 / ps, 1);
+  chip.position.y = diving ? 3.2 : 5.6;
+  g.userData.spriteKey = key;
+}
+
 function makeToonBall() {
   const g = new THREE.Group();
   const tex = textTexture((c, w, h) => {
@@ -601,18 +679,25 @@ export function initStage(canvas) {
     playerGroups: new Map(), lastPlayers: null,
     camX: 0, dummy: new THREE.Object3D(),
   };
+  // Harness hook: which art each player currently wears — 'toon' when
+  // the sprite art did not load, otherwise the sprite key.
+  window.__spriteKeys = () => Array.from(stage.playerGroups.values())
+    .map((g) => g.userData.spriteKey || 'toon');
   return stage;
 }
 
 function syncPlayers(state) {
   if (stage.lastPlayers !== state.players) {
-    // A new match made new player objects: rebuild the layer.
+    // A new match made new player objects: rebuild the layer. When
+    // the sprite art loaded, the layer is billboards; otherwise it is
+    // the toon figures, exactly like v8 — the game never depends on
+    // the art loading.
     while (stage.playerLayer.children.length) {
       stage.playerLayer.remove(stage.playerLayer.children[0]);
     }
     stage.playerGroups = new Map();
     for (const pl of state.players) {
-      const g = makeToonPlayer(pl);
+      const g = spritesReady ? makeSpritePlayer(pl) : makeToonPlayer(pl);
       stage.playerLayer.add(g);
       stage.playerGroups.set(pl, g);
     }
@@ -629,10 +714,14 @@ function syncPlayers(state) {
   for (const pl of state.players) {
     const g = stage.playerGroups.get(pl);
     if (!g) continue;
-    const { legL, legR, armL, armR, chip } = g.userData.parts;
     g.scale.setScalar(ps);
-    chip.scale.set(7.2 / ps, 1.8 / ps, 1);
     g.position.set(toX(pl.x), 0, toZ(pl.y));
+    if (g.userData.isSprite) {
+      syncSpritePlayer(g, pl, ps);
+      continue;
+    }
+    const { legL, legR, armL, armR, chip } = g.userData.parts;
+    chip.scale.set(7.2 / ps, 1.8 / ps, 1);
     // Face the run direction; idle players face their attacking end.
     const moving = Math.hypot(pl.vx, pl.vy) > 12;
     if (moving) {

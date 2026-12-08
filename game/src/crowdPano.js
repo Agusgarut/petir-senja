@@ -57,6 +57,21 @@ function northPlane(mat) {
   return { mesh, base, normal: new THREE.Vector3(0, 0.315, 0.949) };
 }
 
+// A second band on the FRONT face of the north stand box — the wall
+// facing the broadcast camera. The slope band alone reads as one thin
+// strip of people above a big dark wall; this band fills the wall
+// itself, so the north stand reads as a packed two-tier crowd. The
+// face leans over the pitch (the box is tilted 0.32 rad), so the plane
+// tilts the same way and sits 0.7 units proud of the surface.
+function northFrontPlane(mat) {
+  const geo = new THREE.PlaneGeometry(190, 9);
+  geo.rotateX(0.32);
+  const mesh = new THREE.Mesh(geo, mat);
+  const base = new THREE.Vector3(0, 3.63, -39.84);
+  mesh.position.copy(base);
+  return { mesh, base, normal: new THREE.Vector3(0, -0.315, 0.949) };
+}
+
 function eastPlane(mat) {
   const geo = new THREE.PlaneGeometry(140, PLANE_H);
   geo.rotateY(-Math.PI / 2);
@@ -86,6 +101,7 @@ export function buildCrowdPano(scene) {
   const group = new THREE.Group();
   const planes = [
     northPlane(bandMaterial(baseTex, 2)),
+    northFrontPlane(bandMaterial(baseTex, 4.6)),
     eastPlane(bandMaterial(baseTex, 1.5)),
     westPlane(bandMaterial(baseTex, 1.5)),
   ];
