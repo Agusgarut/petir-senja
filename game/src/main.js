@@ -17,10 +17,11 @@ import { gameClock } from './hud.js';
 import { drawTitleMenu, handleTitleClick } from './titleMenu.js';
 import { drawTactics, handleTacticsClick } from './tactics.js';
 import { drawFullTimeV5, matchRating, handleFullTimeClick } from './fulltime.js';
+import { I18N, tr } from './i18n.js';
 import { makeInput, moveVector, consumePress, clearPresses } from './input.js';
 import { ensureAudio, sfxKick, sfxWhistle, sfxCheer, sfxSpecial } from './audio.js';
 import { applyShotPreset, makeConfetti } from './shots.js';
-import { initStage, drawStage3D } from './stage3d.js';
+import { initStage, drawStage3D, refreshBoardTexts } from './stage3d.js';
 
 // Two stacked canvases: #game is the WebGL canvas for the 3D stadium,
 // #hud sits on top of it (pointer-events none, so the mouse still reaches
@@ -90,7 +91,28 @@ window.__game = {
   start: () => startMatch(),
   setClock: (s) => { state.clock = s; },
   press: (k) => input.pressed.add(k.toLowerCase()),
+  lang: () => I18N.lang,
+  setLang: (l) => { I18N.set(l); syncPageLang(); refreshBoardTexts(); },
+  tr: (p) => tr(p),
 };
+
+// --- language ------------------------------------------------------------------
+
+// One language at a time, everywhere: the toggle flips the strings
+// table, and every frame draws from tr() fresh, so the whole screen
+// re-words on the next frame. The only cached text is the 3D ad-board
+// textures, repainted here, plus the page hint line under the canvas.
+function syncPageLang() {
+  const hint = document.querySelector('.hint');
+  if (hint) hint.textContent = tr('page.hint');
+  document.documentElement.lang = I18N.lang;
+}
+
+function toggleLang() {
+  I18N.toggle();
+  syncPageLang();
+  refreshBoardTexts();
+}
 
 function startMatch() {
   // Title picks survive a restart: the player keeps their mode,
@@ -162,7 +184,7 @@ function doGoal(team) {
   const scorer = team === 'home' ? 'ELANG SENJA' : 'BADAI BIRU';
   state.banner = {
     text: `GOOOL!  ${scorer}!`,
-    sub: `${state.score.home} — ${state.score.away}   •   menit ${gameClock(state)}`,
+    sub: `${state.score.home} — ${state.score.away}   •   ${tr('banner.goalSubMin')} ${gameClock(state)}`,
     t: 2.4, color: team === 'home' ? '#E11D48' : '#2563EB',
   };
   state.confetti = makeConfetti();
@@ -180,7 +202,7 @@ function restartAfterDeadBall(kind) {
   state.deadBall = true;
   const { ball } = state;
   const labels = {
-    throw: 'LEMPARAN KE DALAM', goalkick: 'TENDANGAN GAWANG', corner: 'TENDANGAN SUDUT',
+    throw: tr('banner.throwIn'), goalkick: tr('banner.goalKick'), corner: tr('banner.corner'),
   };
   state.banner = { text: labels[kind], sub: '', t: 1.1, color: '#0B1E3A' };
   resetPositions(state.players);
@@ -261,6 +283,11 @@ function update(dt) {
   if (state.blinkT > 0.55) { state.blink = !state.blink; state.blinkT = 0; }
   updateCrowd(state.crowd, dt, state.time);
 
+  // L switches language anywhere — title, match, tactics, full time,
+  // even a frozen preset frame. It runs before the phase branches and
+  // before the frozen-frame early return, so it works on every screen.
+  if (consumePress(input, 'l')) toggleLang();
+
   // Frozen preset frames (screenshots) never advance banners, clock or play.
   if (state.shotFrozen) { clearPresses(input); return; }
 
@@ -287,7 +314,11 @@ function update(dt) {
     if (consumePress(input, 'arrowdown')) state.menu.diff = Math.min(2, state.menu.diff + 1);
     let clicked = null;
     if (input.mouse.clicked) clicked = handleTitleClick(state, input.mouse.cx, input.mouse.cy);
-    if (consumePress(input, 'enter') || clicked === 'start') {
+    if (clicked === 'lang-id' || clicked === 'lang-en') {
+      I18N.set(clicked === 'lang-id' ? 'id' : 'en');
+      syncPageLang();
+      refreshBoardTexts();
+    } else if (consumePress(input, 'enter') || clicked === 'start') {
       ensureAudio();
       startMatch();
     }

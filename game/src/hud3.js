@@ -7,7 +7,8 @@
 // this file only draws the live match frame.
 
 import { W, H, TEAMS } from './config.js';
-import { FONT, screamText } from './fonts.js';
+import { FONT, heavyMono, screamText } from './fonts.js';
+import { tr } from './i18n.js';
 import { gameClock } from './hud.js';
 import { drawArtFace } from './art.js';
 
@@ -53,14 +54,12 @@ function drawScoreboard(ctx, state) {
   ctx.font = FONT.stencil(30);
   ctx.textAlign = 'center';
   ctx.fillText(`${state.score.home} - ${state.score.away}`, 292, 32);
-  // The huge blocky clock — Share Tech Mono, so the digits never jump.
+  // The huge blocky clock — Share Tech Mono, so the digits never
+  // jump, drawn heavy: a thick fill-colour stroke fattens every stem
+  // so the digits carry the same weight as the stencil score above.
   ctx.font = FONT.mono(64);
   ctx.textAlign = 'left';
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 9;
-  ctx.strokeText(gameClock(state), 24, 100);
-  ctx.fillStyle = INK;
-  ctx.fillText(gameClock(state), 24, 100);
+  heavyMono(ctx, gameClock(state), 24, 100, FONT.mono(64), INK, '#FFFFFF', 9);
 }
 
 // --- top-centre PETIR gauge --------------------------------------------------
@@ -84,7 +83,7 @@ function drawGauge(ctx, state) {
   ctx.font = FONT.stencil(24);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('PETIR', x0 + 14, y0 + gh / 2 + 1);
+  ctx.fillText(tr('hud.gauge'), x0 + 14, y0 + gh / 2 + 1);
   drawBolt(ctx, x0 + 96, y0 + gh / 2, 15, '#FFD23F');
   // Eight segments: filled cyan for the home meter, gold when full.
   const segW = 30, segGap = 5, sx = x0 + 122, sy = y0 + 11, sh = 24;
@@ -105,7 +104,7 @@ function drawGauge(ctx, state) {
   ctx.fillStyle = '#FFFFFF';
   ctx.font = FONT.sans(10);
   ctx.textAlign = 'left';
-  ctx.fillText('PETIR BADAI BIRU', ax, ay - 2);
+  ctx.fillText(tr('hud.gaugeAway'), ax, ay - 2);
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(ax, ay, aw, ah);
   ctx.fillStyle = '#2563EB';
@@ -129,7 +128,7 @@ function drawGauge(ctx, state) {
     ctx.font = FONT.sans(16);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, pillY + pillH / 2 + 1);
+    ctx.fillText(tr('hud.ready'), x0 + gw / 2, pillY + pillH / 2 + 1);
   }
 }
 
@@ -152,12 +151,12 @@ function drawBolt(ctx, x, y, h, color) {
 // --- top-right face panel ----------------------------------------------------
 
 function speechLines(state) {
-  if (state.special) return ['FAJAR!', 'PERCAYA PADA', 'PETIRMU!'];
+  if (state.special) return tr('hud.speech.special');
   if (state.banner && state.banner.text && state.banner.text.startsWith('GOOOL')) {
-    return ['GOOOL!', 'ITU BARU', 'PETIR!'];
+    return tr('hud.speech.goal');
   }
-  if (state.meter.home >= 100) return ['PETIR SIAP!', 'TEKAN E!'];
-  return ['AYO FAJAR!', 'GAS TERUS!'];
+  if (state.meter.home >= 100) return tr('hud.speech.charged');
+  return tr('hud.speech.idle');
 }
 
 function drawFacePanel(ctx, state) {
@@ -213,11 +212,14 @@ function drawFacePanel(ctx, state) {
 
 // --- bottom action bar -------------------------------------------------------
 
+// Action names and key hints come from the strings table — the
+// toggle re-words them whole. Colours and expressions are layout,
+// not language, so they stay here.
 const ACTIONS = [
-  { key: '[D]', name: 'DRIBBLING', hint: 'WASD', color: '#2563EB', expr: 'grin' },
-  { key: '[P]', name: 'PASS', hint: 'SPACE', color: '#2563EB', expr: 'calm' },
-  { key: '[S]', name: 'SPECIAL SHOT', hint: 'E', color: '#E11D48', expr: 'shout', special: true },
-  { key: '[T]', name: 'TACKLE', hint: 'SHIFT', color: '#2563EB', expr: 'fierce' },
+  { key: '[D]', color: '#2563EB', expr: 'grin' },
+  { key: '[P]', color: '#2563EB', expr: 'calm' },
+  { key: '[S]', color: '#E11D48', expr: 'shout', special: true },
+  { key: '[T]', color: '#2563EB', expr: 'fierce' },
 ];
 
 // Shrink a bold-sans label one pixel at a time until it fits maxW.
@@ -234,6 +236,7 @@ function fitLabel(ctx, text, maxW, startPx) {
 function drawActionBar(ctx, state) {
   const y0 = H - 104, ph = 94, pw = 305, gap = 6;
   const ready = state.meter.home >= 100;
+  const labels = tr('hud.actions');
   ACTIONS.forEach((a, i) => {
     const x = 20 + i * (pw + gap);
     ctx.save();
@@ -268,15 +271,17 @@ function drawActionBar(ctx, state) {
     // Label + key hint on the left. Archivo Black runs wider than
     // the Arial it replaced, so the label shrinks until it fits the
     // space left of the portrait — "[S] SPECIAL SHOT" clipped under
-    // the portrait at a fixed 21px.
+    // the portrait at a fixed 21px. The hints are 15px full white
+    // now (v7): at 13px and 0.85 alpha they read thin next to the
+    // heavy stencil score and the bold labels.
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    fitLabel(ctx, `${a.key} ${a.name}`, pw - 130, 21);
-    ctx.fillText(`${a.key} ${a.name}`, x + 14, y0 + 34);
-    ctx.font = FONT.sans(13);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText(a.hint, x + 14, y0 + 64);
+    fitLabel(ctx, `${a.key} ${labels[i].name}`, pw - 130, 21);
+    ctx.fillText(`${a.key} ${labels[i].name}`, x + 14, y0 + 34);
+    ctx.font = FONT.sans(15);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(labels[i].hint, x + 14, y0 + 64);
     if (a.special) {
       // Charge bar along the panel's bottom edge.
       ctx.fillStyle = 'rgba(255,255,255,0.25)';
@@ -286,7 +291,7 @@ function drawActionBar(ctx, state) {
       if (ready) {
         ctx.fillStyle = '#FFD23F';
         ctx.font = FONT.sans(14);
-        ctx.fillText('SIAP!', x + 14, y0 + ph - 26);
+        ctx.fillText(tr('hud.readyShort'), x + 14, y0 + ph - 26);
       }
     }
     ctx.restore();
@@ -305,7 +310,7 @@ function drawStamina(ctx, state) {
   ctx.font = FONT.stencil(11);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`STAMINA  ${pl.name} #${pl.num}`, x, y - 4);
+  ctx.fillText(`${tr('hud.stamina')}  ${pl.name} #${pl.num}`, x, y - 4);
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = pl.stamina > 30 ? '#4ADE80' : '#F43F5E';

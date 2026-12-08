@@ -10,6 +10,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { PITCH, GOAL, GOAL_Y, TEAMS, TUNE } from './config.js';
 import { FONT } from './fonts.js';
+import { tr } from './i18n.js';
 
 // 2D pitch pixels -> world units. The 2D pitch is 1140 x 560 px centred on
 // (640, 390); the world pitch is 114 x 56 units centred on the origin.
@@ -318,23 +319,49 @@ function buildFloodlights(scene) {
   }
 }
 
+// Ad-board styles: background + foreground per board slot. The WORDS
+// come from the strings table, so the toggle re-words the one board
+// that translates ('TENDANGAN PETIR' / 'LIGHTNING SHOT'); the brand
+// boards (PETIR SENJA, ELANG SENJA, BADAI BIRU) are the same in both
+// languages. Board meshes are kept with their slot index so a
+// language switch can repaint just their textures.
+const BOARD_STYLE = [
+  ['#E11D48', '#FFFFFF'],
+  ['#E8532F', '#FFFFFF'],
+  ['#0B1E3A', '#FFD23F'],
+  ['#2563EB', '#FFFFFF'],
+];
+const boardMeshes = [];
+
 function buildBoards(scene) {
-  const words = [
-    ['PETIR SENJA', '#E11D48', '#FFFFFF'],
-    ['ELANG SENJA', '#E8532F', '#FFFFFF'],
-    ['TENDANGAN PETIR', '#0B1E3A', '#FFD23F'],
-    ['BADAI BIRU', '#2563EB', '#FFFFFF'],
-  ];
+  const words = tr('board');
   const geo = new THREE.BoxGeometry(13, 1.9, 0.4);
   let i = 0;
   // Boards only behind the far touchline: the near side is crowded by the
   // HUD chips and the boards there get cut by the frame edge.
   for (const x of [-38, 0, 38]) {
-    const [word, bg, fg] = words[i % words.length];
-    const board = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: boardTexture(word, bg, fg) }));
+    const [bg, fg] = BOARD_STYLE[i % BOARD_STYLE.length];
+    const board = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: boardTexture(words[i % words.length], bg, fg) }));
     board.position.set(x, 1, -(PITCH_D / 2 + 2.4));
     scene.add(board);
+    boardMeshes.push({ mesh: board, idx: i });
     i++;
+  }
+}
+
+// Repaint the ad boards in the current language. Called on a language
+// switch: the old texture is disposed and a fresh one is painted from
+// the strings table. Nothing else in the 3D scene holds text — name
+// chips and chest numbers are proper names and numbers.
+export function refreshBoardTexts() {
+  if (!boardMeshes.length) return;
+  const words = tr('board');
+  for (const { mesh, idx } of boardMeshes) {
+    const [bg, fg] = BOARD_STYLE[idx % BOARD_STYLE.length];
+    const old = mesh.material.map;
+    mesh.material.map = boardTexture(words[idx % words.length], bg, fg);
+    mesh.material.needsUpdate = true;
+    if (old) old.dispose();
   }
 }
 

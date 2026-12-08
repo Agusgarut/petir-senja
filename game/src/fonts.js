@@ -11,7 +11,9 @@
 //   sans    — Archivo Black: action bar, tags, buttons, small labels
 // The @font-face declarations live in style.css; this file waits for
 // the faces and gives every drawer one shared outlined-text helper,
-// so a screamer is always a thick black outline + loud fill + glow.
+// so a screamer is always a thick black outline + loud fill + glow —
+// and one heavy-mono helper, so the monospace clock can be bold even
+// though Share Tech Mono ships in a single weight.
 
 export const FONT = {
   display: (px) => `${px}px Bangers, 'Arial Black', sans-serif`,
@@ -75,4 +77,27 @@ export function screamText(ctx, text, x, y, font, fill, lw, glowColor) {
   }
   outlinedText(ctx, text, x, y, font, fill, '#101828', lw);
   ctx.restore();
+}
+
+// Heavy mono text: Share Tech Mono ships in one weight only, so a bold
+// clock is faked — an outer outline in the outline colour, then a thick
+// stroke in the FILL colour before the fill itself. The fill-colour
+// stroke fattens every stem by a couple of pixels, so the digits read
+// as heavy as the stencil score beside them, and the font stays
+// monospace, so the digits never jump. The caller owns textAlign /
+// textBaseline; this only sets the font.
+export function heavyMono(ctx, text, x, y, font, fill, outline, outlineLw) {
+  ctx.font = font;
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  if (outline && outlineLw > 0) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = outlineLw;
+    ctx.strokeText(text, x, y);
+  }
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = 3;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
 }

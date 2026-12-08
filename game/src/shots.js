@@ -5,6 +5,7 @@
 // frame so a screenshot is a real render of the game's own code.
 
 import { PITCH, GOAL_Y, TEAMS } from './config.js';
+import { tr } from './i18n.js';
 import { matchRating } from './fulltime.js';
 
 export function applyShotPreset(state, name) {
@@ -58,7 +59,7 @@ export function applyShotPreset(state, name) {
     // Keeper pulled in from the goal line so his name chip stays in frame.
     gkAway.x = PITCH.x + PITCH.w - 50; gkAway.y = GOAL_Y + 70;
     gkAway.dive = 0.5; gkAway.diveX = -80; gkAway.diveY = 120;
-    state.banner = { text: 'GOOOL!  ELANG SENJA!', sub: 'FAJAR #9 — tendangan keras dari luar kotak!', t: 2.2, color: '#E11D48' };
+    state.banner = { text: 'GOOOL!  ELANG SENJA!', sub: tr('banner.goalSub'), t: 2.2, color: '#E11D48' };
     state.crowd.energy = 1; state.crowd.mood = 1;
     state.confetti = makeConfetti();
     state.meter.home = 22; state.meter.away = 70;

@@ -8,6 +8,7 @@
 
 import { W, H, TEAMS } from './config.js';
 import { FONT, outlinedText } from './fonts.js';
+import { tr } from './i18n.js';
 
 const INK = '#101828';
 const PAPER = '#FFF6DB';
@@ -41,10 +42,11 @@ export function matchRating(state) {
 
 function drawStatBoxes(ctx, state) {
   const y = 462, h = 40, bw = 180, gap = 20;
+  const boxLabels = tr('fulltime.boxes');
   const boxes = [
-    { label: 'TEMBAKAN', value: `${state.stats.shots.home} - ${state.stats.shots.away}` },
-    { label: 'TENDANGAN PETIR', value: `${state.stats.specials.home} - ${state.stats.specials.away}` },
-    { label: 'RATING', value: state.rating || matchRating(state) },
+    { label: boxLabels[0], value: `${state.stats.shots.home} - ${state.stats.shots.away}` },
+    { label: boxLabels[1], value: `${state.stats.specials.home} - ${state.stats.specials.away}` },
+    { label: boxLabels[2], value: state.rating || matchRating(state) },
   ];
   boxes.forEach((b, i) => {
     const x = CARD.x + 40 + i * (bw + gap);
@@ -78,12 +80,12 @@ export function drawFullTimeV5(ctx, state) {
   ctx.lineWidth = 6;
   ctx.fillRect(px, py, pw, ph);
   ctx.strokeRect(px, py, pw, ph);
-  // Red header: FULL TIME! as a Bangers screamer, white on red.
+  // Red header: the full-time shout as a Bangers screamer, white on red.
   ctx.fillStyle = RED;
   ctx.fillRect(px, py, pw, 64);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  outlinedText(ctx, 'FULL TIME!', W / 2, py + 33, FONT.display(40), '#FFFFFF', INK, 6);
+  outlinedText(ctx, tr('fulltime.title'), W / 2, py + 33, FONT.display(40), '#FFFFFF', INK, 6);
   // Rating badge: gold circle overlapping the header's top-right.
   const rating = state.rating || matchRating(state);
   const bx = px + pw - 40, by = py + 8;
@@ -102,18 +104,19 @@ export function drawFullTimeV5(ctx, state) {
   ctx.font = FONT.stencil(44);
   ctx.fillText(`${TEAMS.home.short}  ${state.score.home} — ${state.score.away}  ${TEAMS.away.short}`, W / 2, py + 112);
   ctx.font = FONT.sans(17);
-  const winner = state.score.home > state.score.away ? 'ELANG SENJA MENANG!'
-    : state.score.away > state.score.home ? 'BADAI BIRU MENANG!' : 'IMBANG — SAMA KUAT!';
+  const winner = state.score.home > state.score.away ? tr('fulltime.winHome')
+    : state.score.away > state.score.home ? tr('fulltime.winAway') : tr('fulltime.draw');
   ctx.fillStyle = RED;
   ctx.fillText(winner, W / 2, py + 146);
   // Stats table.
+  const rowLabels = tr('fulltime.rows');
   const rows = [
-    ['Tembakan', state.stats.shots.home, state.stats.shots.away],
-    ['Umpan sukses', state.stats.passes.home, state.stats.passes.away],
-    ['Tekel menang', state.stats.tackles.home, state.stats.tackles.away],
-    ['Penyelamatan', state.stats.saves.home, state.stats.saves.away],
-    ['Tendangan petir', state.stats.specials.home, state.stats.specials.away],
-    ['Penguasaan', `${state.stats.possession.home}%`, `${state.stats.possession.away}%`],
+    [rowLabels[0], state.stats.shots.home, state.stats.shots.away],
+    [rowLabels[1], state.stats.passes.home, state.stats.passes.away],
+    [rowLabels[2], state.stats.tackles.home, state.stats.tackles.away],
+    [rowLabels[3], state.stats.saves.home, state.stats.saves.away],
+    [rowLabels[4], state.stats.specials.home, state.stats.specials.away],
+    [rowLabels[5], `${state.stats.possession.home}%`, `${state.stats.possession.away}%`],
   ];
   ctx.font = FONT.sans(16);
   let ry = py + 182;
@@ -144,20 +147,20 @@ export function drawFullTimeV5(ctx, state) {
   // drawStatBoxes leaves textAlign at 'left'; the buttons and the
   // footer below are centred, so set it explicitly here.
   ctx.textAlign = 'center';
-  ctx.fillText('PLAY AGAIN  [ENTER]', BTN_AGAIN.x + BTN_AGAIN.w / 2, BTN_AGAIN.y + 29);
+  ctx.fillText(tr('fulltime.again'), BTN_AGAIN.x + BTN_AGAIN.w / 2, BTN_AGAIN.y + 29);
   ctx.fillStyle = '#0B1E3A';
   ctx.fillRect(BTN_TITLE.x, BTN_TITLE.y, BTN_TITLE.w, BTN_TITLE.h);
   ctx.strokeStyle = '#FFFFFF';
   ctx.lineWidth = 3;
   ctx.strokeRect(BTN_TITLE.x, BTN_TITLE.y, BTN_TITLE.w, BTN_TITLE.h);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText('TITLE  [ESC]', BTN_TITLE.x + BTN_TITLE.w / 2, BTN_TITLE.y + 29);
-  // The R shortcut lives BELOW the card now (v6): inside the card it
+  ctx.fillText(tr('fulltime.titleBtn'), BTN_TITLE.x + BTN_TITLE.w / 2, BTN_TITLE.y + 29);
+  // The R shortcut lives BELOW the card (v6): inside the card it
   // sat 10px from the bottom edge and read as cramped. Out here, on
-  // the dimmed stadium with clear space above it, it breathes.
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = FONT.sans(13);
-  ctx.fillText('R juga bisa untuk main lagi', W / 2, py + ph + 28);
+  // the dimmed stadium with clear space above it, it breathes — and
+  // in v7 it is 17px with an ink outline, so it reads at a glance
+  // instead of hiding as small print.
+  outlinedText(ctx, tr('fulltime.rNote'), W / 2, py + ph + 36, FONT.sans(17), '#FFFFFF', INK, 4);
 }
 
 export function handleFullTimeClick(state, x, y) {

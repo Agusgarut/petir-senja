@@ -9,6 +9,7 @@
 
 import { W, H } from './config.js';
 import { FONT, outlinedText, screamText } from './fonts.js';
+import { tr } from './i18n.js';
 import { ART, artReady, drawCover, drawCrowdBand, drawArtFace, framePanel } from './art.js';
 
 // Panel geometry on the 1280x720 frame.
@@ -114,11 +115,12 @@ function duarBurst(ctx, cx, cy, p) {
   ctx.lineWidth = 6;
   ctx.stroke();
   // The shout is a Bangers screamer with a hot gold glow — it has to
-  // hit as hard as the lightning ball does.
+  // hit as hard as the lightning ball does. DUAR! becomes BOOM! in
+  // English; PETIR! becomes LIGHTNING!.
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  screamText(ctx, 'DUAR!', 0, -18, FONT.display(84), '#FFFFFF', 8, '#FFD23F');
-  outlinedText(ctx, 'PETIR!', 0, 44, FONT.display(40), '#FFD23F', '#101828', 6);
+  screamText(ctx, tr('cinema.burst'), 0, -18, FONT.display(84), '#FFFFFF', 8, '#FFD23F');
+  outlinedText(ctx, tr('cinema.burstSub'), 0, 44, FONT.display(40), '#FFD23F', '#101828', 6);
   ctx.restore();
 }
 
@@ -171,10 +173,8 @@ function facePanel(ctx, p) {
   ctx.font = FONT.dialog(21);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FAJAR!', bx + bw / 2, by + 30);
-  ctx.fillText('PERCAYA', bx + bw / 2, by + 60);
-  ctx.fillText('PADA', bx + bw / 2, by + 86);
-  ctx.fillText('PETIRMU!', bx + bw / 2, by + 112);
+  const lines = tr('cinema.face');
+  lines.forEach((ln, i) => ctx.fillText(ln, bx + bw / 2, by + 30 + i * 26));
   ctx.restore();
 }
 
@@ -212,7 +212,7 @@ function fallbackPanels(ctx) {
   ctx.font = FONT.display(48);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TENDANGAN PETIR!', W / 2, KICKER.y + KICKER.h / 2);
+  ctx.fillText(tr('cinema.fallback'), W / 2, KICKER.y + KICKER.h / 2);
 }
 
 export function drawCinemaArt(ctx, state) {

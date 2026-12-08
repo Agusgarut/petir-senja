@@ -10,6 +10,7 @@
 
 import { W, H, TEAMS, DIFF } from './config.js';
 import { FONT, outlinedText } from './fonts.js';
+import { I18N, tr } from './i18n.js';
 import { ART, drawCover, drawCrowdBand, drawArtFace } from './art.js';
 
 const INK = '#101828';
@@ -22,6 +23,9 @@ const NAVY = '#0B1E3A';
 // handleTitleClick. The verify script clicks these exact centres.
 export const TITLE_RECTS = {
   kickoff: { x: 40, y: 624, w: 1200, h: 58 },
+  // Language toggle, top-right over the crowd band: two segments,
+  // ID on the left, EN on the right; the active one is gold.
+  lang: { x: 1100, y: 12, w: 140, h: 40 },
   mode: [
     { x: 40, y: 472, w: 320, h: 44 },
     { x: 380, y: 472, w: 320, h: 44 },
@@ -33,8 +37,8 @@ export const TITLE_RECTS = {
   ],
 };
 
-const MODE_NAMES = ['LAGA CEPAT', 'DERBY SENJA'];
-const DIFF_NAMES = ['MUDAH', 'NORMAL', 'LEGEND'];
+// Mode and difficulty names come from the strings table now — the
+// toggle re-words them with everything else.
 
 function inRect(x, y, r) {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
@@ -100,10 +104,10 @@ function drawTitleHead(ctx) {
   outlinedText(ctx, 'PETIR SENJA', 40, 92, FONT.display(78), RED, INK, 10);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = FONT.stencil(25);
-  ctx.fillText('— ANIME SOCCER CLASH —', 42, 146);
+  ctx.fillText(tr('menu.subtitle'), 42, 146);
   ctx.fillStyle = GOLD;
   ctx.font = FONT.dialog(17);
-  ctx.fillText('Tendangan petir, panel manga, stamina yang terasa.', 42, 180);
+  ctx.fillText(tr('menu.tagline'), 42, 180);
   // Matchup chips.
   const cy = 216;
   ctx.font = FONT.stencil(19);
@@ -117,7 +121,7 @@ function drawTitleHead(ctx) {
   ctx.fillText('ELS  •  ELANG SENJA', 174, cy + 1);
   ctx.fillStyle = GOLD;
   ctx.font = FONT.display(26);
-  ctx.fillText('VS', 340, cy + 1);
+  ctx.fillText(tr('menu.vs'), 340, cy + 1);
   ctx.fillStyle = TEAMS.away.kit;
   ctx.fillRect(372, cy - 20, 268, 40);
   ctx.strokeStyle = '#FFFFFF';
@@ -128,21 +132,8 @@ function drawTitleHead(ctx) {
 }
 
 // --- feature cards ----------------------------------------------------------
-
-const CARDS = [
-  {
-    title: 'TENDANGAN PETIR',
-    lines: ['Isi meter PETIR, tekan E,', 'bola jadi roket berpetir.'],
-  },
-  {
-    title: 'PANEL MANGA',
-    lines: ['Freeze-frame sinematik di', 'setiap tendangan spesial.'],
-  },
-  {
-    title: 'STAMINA & TEKANAN',
-    lines: ['Sprint menguras stamina,', 'pressing merebut bola.'],
-  },
-];
+// The cards come from the strings table, so the toggle re-words them
+// whole: title + two description lines per card, in either language.
 
 function drawCardDiagram(ctx, idx, cx, cy) {
   if (idx === 0) {
@@ -215,6 +206,7 @@ function drawCardDiagram(ctx, idx, cx, cy) {
 
 function drawFeatureCards(ctx) {
   const y0 = 268, ch = 170, cw = 208, gap = 18;
+  const CARDS = tr('menu.cards');
   CARDS.forEach((card, i) => {
     const x = 40 + i * (cw + gap);
     ctx.fillStyle = 'rgba(11,30,58,0.92)';
@@ -274,7 +266,44 @@ function drawKickOff(ctx, state) {
   ctx.strokeRect(r.x, r.y, r.w, r.h);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  outlinedText(ctx, 'KICK OFF   [ENTER]', r.x + r.w / 2, r.y + r.h / 2 + 1, FONT.display(36), '#FFFFFF', INK, 7);
+  outlinedText(ctx, tr('menu.kickoff'), r.x + r.w / 2, r.y + r.h / 2 + 1, FONT.display(36), '#FFFFFF', INK, 7);
+}
+
+// The language toggle: a dark pill with a gold border, top-right over
+// the crowd band. Two segments — ID on the left, EN on the right —
+// the active language is gold with ink text, the other is plain
+// white text. Clicking either segment switches the whole game to
+// that language at once.
+function drawLangToggle(ctx) {
+  const r = TITLE_RECTS.lang;
+  ctx.fillStyle = 'rgba(11,30,58,0.92)';
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  const half = r.w / 2;
+  const active = I18N.lang;
+  for (let i = 0; i < 2; i++) {
+    const lang = i === 0 ? 'id' : 'en';
+    const sx = r.x + i * half;
+    if (lang === active) {
+      ctx.fillStyle = GOLD;
+      ctx.fillRect(sx, r.y, half, r.h);
+      ctx.fillStyle = INK;
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+    }
+    ctx.font = FONT.sans(19);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(lang.toUpperCase(), sx + half / 2, r.y + r.h / 2 + 1);
+  }
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(r.x + half, r.y);
+  ctx.lineTo(r.x + half, r.y + r.h);
+  ctx.stroke();
 }
 
 function drawHeroPanel(ctx) {
@@ -301,7 +330,7 @@ function drawHeroPanel(ctx) {
   ctx.font = FONT.stencil(22);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('FAJAR #9 — TENDANGAN PETIR', 0, h / 2 - 24);
+  ctx.fillText(tr('menu.heroCaption'), 0, h / 2 - 24);
   ctx.restore();
   // FAJAR face + speech bubble overlapping the panel's top-left corner.
   drawArtFace(ctx, 742, 92, 96, 'shout');
@@ -316,29 +345,37 @@ function drawHeroPanel(ctx) {
   ctx.font = FONT.dialog(16);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('AYO, MENANG', 901, 66);
-  ctx.fillText('HARI INI!', 901, 88);
+  const bubble = tr('menu.bubble');
+  ctx.fillText(bubble[0], 901, 66);
+  ctx.fillText(bubble[1], 901, 88);
 }
 
 export function drawTitleMenu(ctx, state) {
   drawTitleBackdrop(ctx);
   drawTitleHead(ctx);
   drawFeatureCards(ctx);
-  drawOptionRow(ctx, 'MODE', 472, TITLE_RECTS.mode, MODE_NAMES, state.menu.mode);
-  drawOptionRow(ctx, 'LEVEL  —  LAWAN MAKIN CEPAT & MENGEJAR', 544, TITLE_RECTS.diff, DIFF_NAMES, state.menu.diff);
+  drawOptionRow(ctx, tr('menu.modeLabel'), 472, TITLE_RECTS.mode, tr('menu.modes'), state.menu.mode);
+  drawOptionRow(ctx, tr('menu.levelLabel'), 544, TITLE_RECTS.diff, tr('menu.diffs'), state.menu.diff);
   drawKickOff(ctx, state);
   drawHeroPanel(ctx);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.font = FONT.sans(14);
+  drawLangToggle(ctx);
+  // Keybind footer: same heavy sans as the action-bar labels, full
+  // white — no thin grey small print left on the screen.
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = FONT.sans(15);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('WASD gerak  •  SPACE umpan  •  X tembak  •  SHIFT sprint  •  E PETIR  •  TAB taktik', W / 2, 706);
+  ctx.fillText(tr('menu.footer'), W / 2, 706);
 }
 
 // --- clicks ------------------------------------------------------------------
 
 export function handleTitleClick(state, x, y) {
   if (inRect(x, y, TITLE_RECTS.kickoff)) return 'start';
+  // The language toggle: clicking a segment picks that language
+  // outright — the main loop applies it and re-renders everything.
+  const lr = TITLE_RECTS.lang;
+  if (inRect(x, y, lr)) return x < lr.x + lr.w / 2 ? 'lang-id' : 'lang-en';
   for (let i = 0; i < TITLE_RECTS.mode.length; i++) {
     if (inRect(x, y, TITLE_RECTS.mode[i])) { state.menu.mode = i; return 'mode'; }
   }

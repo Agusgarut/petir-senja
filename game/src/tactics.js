@@ -9,8 +9,9 @@
 // telemetry + formation + mentality + resume) follows the pattern the
 // user pointed at.
 
-import { W, H, PITCH, GOAL_Y, TEAMS, FORMATIONS, MENTALITY } from './config.js';
-import { FONT } from './fonts.js';
+import { W, H, PITCH, GOAL_Y, TEAMS, FORMATIONS } from './config.js';
+import { FONT, heavyMono } from './fonts.js';
+import { tr } from './i18n.js';
 import { gameClock } from './hud.js';
 import { applyFormationAndTeleport } from './players.js';
 
@@ -155,10 +156,10 @@ function drawPitchLegend(ctx) {
   ctx.beginPath(); ctx.moveTo(90, y); ctx.lineTo(130, y); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillText('UMPAN TERBAIK', 138, y);
+  ctx.fillText(tr('tactics.legendBest'), 138, y);
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath(); ctx.arc(268, y, 6, 0, Math.PI * 2); ctx.fill();
-  ctx.fillText('BOLA', 280, y);
+  ctx.fillText(tr('tactics.legendBall'), 280, y);
   ctx.fillStyle = TEAMS.home.kit;
   ctx.beginPath(); ctx.arc(336, y, 7, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#FFFFFF';
@@ -177,12 +178,13 @@ function drawTelemetry(ctx, state) {
   ctx.font = FONT.stencil(15);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TELEMETRI LANGSUNG', 680, 124);
+  ctx.fillText(tr('tactics.telemetry'), 680, 124);
+  const rowLabels = tr('tactics.telemetryRows');
   const rows = [
-    { label: 'Penguasaan', hv: s.possession.home, av: s.possession.away, unit: '%' },
-    { label: 'Tembakan', hv: s.shots.home, av: s.shots.away, unit: '' },
-    { label: 'Umpan sukses', hv: s.passes.home, av: s.passes.away, unit: '' },
-    { label: 'Tekel menang', hv: s.tackles.home, av: s.tackles.away, unit: '' },
+    { label: rowLabels[0], hv: s.possession.home, av: s.possession.away, unit: '%' },
+    { label: rowLabels[1], hv: s.shots.home, av: s.shots.away, unit: '' },
+    { label: rowLabels[2], hv: s.passes.home, av: s.passes.away, unit: '' },
+    { label: rowLabels[3], hv: s.tackles.home, av: s.tackles.away, unit: '' },
   ];
   let y = 150;
   for (const row of rows) {
@@ -248,32 +250,28 @@ export function drawTactics(ctx, state) {
   ctx.lineWidth = 4;
   ctx.strokeRect(PANEL.x, PANEL.y, PANEL.w, PANEL.h);
   // Header: title left, score + clock + mode right. The score line
-  // is mono so the clock digits never jump while it ticks.
+  // is mono so the clock digits never jump while it ticks — and heavy,
+  // so it carries the same weight as the HUD clock.
   ctx.fillStyle = GOLD;
   ctx.font = FONT.stencil(28);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TAKTIK — ELANG SENJA', 90, 72);
+  ctx.fillText(tr('tactics.title'), 90, 72);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = FONT.mono(19);
   ctx.textAlign = 'right';
-  const modeTag = state.mode === 'derby' ? 'DERBY SENJA' : 'LAGA CEPAT';
-  ctx.fillText(`ELS ${state.score.home} - ${state.score.away} BDB  •  ${gameClock(state)}  •  ${modeTag}`, 1190, 72);
+  const modeTag = tr('menu.modes')[state.mode === 'derby' ? 1 : 0];
+  heavyMono(ctx, `ELS ${state.score.home} - ${state.score.away} BDB  •  ${gameClock(state)}  •  ${modeTag}`, 1190, 72, FONT.mono(19), '#FFFFFF', null, 0);
   // Left: mini pitch + legend. Right: telemetry + selectors + resume.
   drawMiniPitch(ctx, state);
   drawPitchLegend(ctx);
   drawTelemetry(ctx, state);
   const fNames = FORMATIONS.map((f) => f.short);
-  drawSelector(ctx, 'FORMASI  (1 / 2 / 3)', 306, FORMATION_RECTS, fNames,
-    state.formation, FORMATIONS[state.formation].desc);
-  const mNames = MENTALITY_KEYS.map((k) => MENTALITY[k].label);
+  drawSelector(ctx, tr('tactics.formationLabel'), 306, FORMATION_RECTS, fNames,
+    state.formation, tr('tactics.formationDesc')[state.formation]);
+  const mNames = tr('tactics.mentality');
   const mIdx = MENTALITY_KEYS.indexOf(state.mentality);
-  const mDesc = {
-    bertahan: 'Satu pemain pressing, gelandang menahan di belakang bola.',
-    seimbang: 'Dua pemain pressing, gelandang naik setengah lapangan.',
-    menyerang: 'Tiga pemain pressing, gelandang naik jauh ke depan.',
-  }[state.mentality];
-  drawSelector(ctx, 'MENTALITAS  (← / →)', 428, MENTALITY_RECTS, mNames, mIdx, mDesc);
+  const mDesc = tr('tactics.mentalityDesc')[state.mentality];
+  drawSelector(ctx, tr('tactics.mentalityLabel'), 428, MENTALITY_RECTS, mNames, mIdx, mDesc);
   // Resume.
   ctx.fillStyle = GOLD;
   ctx.fillRect(RESUME_RECT.x, RESUME_RECT.y, RESUME_RECT.w, RESUME_RECT.h);
@@ -283,10 +281,10 @@ export function drawTactics(ctx, state) {
   ctx.fillStyle = INK;
   ctx.font = FONT.display(30);
   ctx.textAlign = 'center';
-  ctx.fillText('LANJUT MAIN   [TAB]', RESUME_RECT.x + RESUME_RECT.w / 2, RESUME_RECT.y + 33);
+  ctx.fillText(tr('tactics.resume'), RESUME_RECT.x + RESUME_RECT.w / 2, RESUME_RECT.y + 33);
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
   ctx.font = FONT.sans(14);
-  ctx.fillText('1/2/3 ganti formasi  •  ←/→ ganti mentalitas  •  TAB lanjut main', W / 2, 664);
+  ctx.fillText(tr('tactics.footer'), W / 2, 664);
 }
 
 // --- clicks --------------------------------------------------------------------
