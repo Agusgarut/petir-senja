@@ -75,6 +75,14 @@ export function sfxWhistle(long) {
   if (long) { tone(2350, 0.5, 'square', 0.05, 0.75); tone(2450, 0.5, 'square', 0.04, 0.75); }
 }
 
+// Half time: two short blasts, the referee's "that's the break".
+export function sfxHalfWhistle() {
+  tone(2350, 0.22, 'square', 0.05);
+  tone(2450, 0.22, 'square', 0.04);
+  tone(2350, 0.36, 'square', 0.05, 0.3);
+  tone(2450, 0.36, 'square', 0.04, 0.3);
+}
+
 export function sfxCheer() {
   if (!actx || !crowdGain) return;
   try {
@@ -92,4 +100,12 @@ export function sfxSpecial() {
   tone(360, 0.4, 'sawtooth', 0.06, 0.1);
   tone(720, 0.3, 'square', 0.05, 0.2);
   noiseBurst(0.35, 0.2, 2400);
+}
+
+// The denied buzz: PETIR pressed before the meter is full (or without
+// the ball). Two falling square tones — clearly "not yet", never
+// confused with the special's rising charge.
+export function sfxDenied() {
+  tone(196, 0.16, 'square', 0.06);
+  tone(147, 0.24, 'square', 0.06, 0.14);
 }

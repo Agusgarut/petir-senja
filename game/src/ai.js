@@ -2,19 +2,52 @@
 // One job: brains for every player you do NOT control — teammates holding
 // shape and supporting, opponents pressing and tackling, both goalkeepers
 // tracking the ball and diving at shots. Plus tackle resolution.
+// Direction always comes from the half-aware helpers in config.js: after
+// the half-time swap every target in here turns around with the teams.
 
-import { PITCH, GOAL, TEAMS, TUNE, GOAL_Y, MENTALITY } from './config.js';
+import {
+  PITCH, GOAL, TUNE, GOAL_Y, MENTALITY,
+  attackDirFor, attackingGoalX, defendingGoalX,
+} from './config.js';
 import { movePlayer } from './players.js';
 import { kickBall } from './ball.js';
 
-function goalX(team) {
-  return team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+// Where a player stands when the play does not need him on the ball:
+// his formation anchor, slid toward the ball's side of the pitch and
+// a little toward its height. The block moves as a block; the player
+// keeps his lane and his distance from the play. Shape, not swarm —
+// the v10 converge-everyone rule read as the whole team chasing the
+// same loose ball like it owed them money.
+function shapeSpot(state, pl) {
+  const { ball } = state;
+  const slideX = (ball.x - (PITCH.x + PITCH.w / 2)) * 0.35;
+  const tx = pl.hx + slideX;
+  const ty = pl.hy + (ball.y - GOAL_Y) * 0.18;
+  return [
+    Math.max(PITCH.x + 40, Math.min(PITCH.x + PITCH.w - 40, tx)),
+    Math.max(PITCH.y + 30, Math.min(PITCH.y + PITCH.h - 30, ty)),
+  ];
 }
-function ownGoalX(team) {
-  return team === 'home' ? PITCH.x : PITCH.x + PITCH.w;
-}
-function attackDir(team) {
-  return team === 'home' ? 1 : -1;
+
+// Teammates keep a body's width between them: nobody stacks on top of
+// a teammate while the shape settles. The controlled player is never
+// shoved — you are driving him.
+function separateTeammates(state) {
+  const out = state.players.filter((p) => p.role !== 'GK');
+  for (let i = 0; i < out.length; i++) {
+    for (let j = i + 1; j < out.length; j++) {
+      const a = out[i], b = out[j];
+      if (a.team !== b.team) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      const min = 30;
+      if (d <= 0.01 || d >= min) continue;
+      const push = (min - d) / 2;
+      const ux = dx / d, uy = dy / d;
+      if (a !== state.controlled) { a.x -= ux * push; a.y -= uy * push; }
+      if (b !== state.controlled) { b.x += ux * push; b.y += uy * push; }
+    }
+  }
 }
 
 export function nearestToBall(players, team, ball) {
@@ -46,12 +79,13 @@ export function updateAI(state, dt) {
       updateChase(state, pl, dt);
     }
   }
+  separateTeammates(state);
   resolveTackles(state, dt);
 }
 
 function updateCarrier(state, pl, dt) {
   const { ball } = state;
-  const gx = goalX(pl.team);
+  const gx = attackingGoalX(state.half, pl.team);
   const dGoal = Math.hypot(gx - pl.x, GOAL_Y - pl.y);
   const pressed = nearestOpponent(state, pl, 90);
   // Shoot when close; pass when pressed; otherwise dribble at goal.
@@ -65,7 +99,7 @@ function updateCarrier(state, pl, dt) {
   }
   // Dribble toward goal with a slight lane change.
   const ty = GOAL_Y + (pl.hy - GOAL_Y) * 0.25;
-  movePlayer(pl, pl.x + attackDir(pl.team) * 120, ty, dt, false);
+  movePlayer(pl, pl.x + attackDirFor(state.half, pl.team) * 120, ty, dt, false);
   // Ball follows the carrier's feet.
   ball.x = pl.x + pl.face * 20;
   ball.y = pl.y + 8;
@@ -74,14 +108,20 @@ function updateCarrier(state, pl, dt) {
 
 function updateSupport(state, pl, dt) {
   const { ball } = state;
-  const dir = attackDir(pl.team);
+  const dir = attackDirFor(state.half, pl.team);
   // How far up the support player pushes depends on mentality (home
   // team only — the away team always pushes a fixed 150).
   const advance = pl.team === 'home'
     ? (MENTALITY[state.mentality] || MENTALITY.seimbang).support
     : 150;
-  const tx = Math.max(PITCH.x + 60, Math.min(PITCH.x + PITCH.w - 60, ball.x + dir * advance));
-  const ty = pl.hy + (ball.y - GOAL_Y) * 0.3;
+  // Staggered by role, so the team keeps its layers instead of lining
+  // up on one vertical stripe level with the ball: the striker runs
+  // beyond it, the midfielder offers beside it, the backs stay behind
+  // it as cover. Lanes come from the anchors, so width survives too.
+  const rolePush = pl.role === 'FW' ? 1 : pl.role === 'MF' ? 0.5 : -0.45;
+  const tx = Math.max(PITCH.x + 60, Math.min(PITCH.x + PITCH.w - 60,
+    ball.x + dir * advance * rolePush));
+  const ty = pl.hy + (ball.y - GOAL_Y) * 0.22;
   movePlayer(pl, tx, ty, dt, false);
 }
 
@@ -96,32 +136,41 @@ function updatePress(state, pl, dt) {
   const mates = state.players.filter((q) => q.team === pl.team && q.role !== 'GK');
   const sorted = [...mates].sort((a, b) =>
     Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
-  const pressing = sorted.slice(0, pressN).includes(pl);
-  if (pressing) {
+  const rank = sorted.indexOf(pl);
+  // Real pressing is one or two men on the ball, never the whole team
+  // converging on the carrier. Extra pressers on the harder settings
+  // screen goal-side of him instead of piling on, and everyone else
+  // holds the shape.
+  if (rank < Math.min(2, pressN)) {
     // Cut the carrier off: run at where he will be, not where he is.
     // The old target (carrier + 0.08s of his velocity + a 3px nudge)
     // trailed him forever when he sprinted away.
     const ix = carrier.x + carrier.vx * 0.25;
     const iy = carrier.y + carrier.vy * 0.25;
     movePlayer(pl, ix, iy, dt, pl.stamina > 40);
+  } else if (rank < pressN) {
+    // Screen: goal-side of the carrier, close enough to step in,
+    // far enough that the carrier still has one man to beat. Extra
+    // screeners offset to alternating sides so they never stack.
+    const gx = defendingGoalX(state.half, pl.team);
+    const dx = gx - carrier.x, dy = GOAL_Y - carrier.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const side = rank % 2 === 0 ? 70 : -70;
+    const sx = carrier.x + (dx / d) * 150 - (dy / d) * side;
+    const sy = carrier.y + (dy / d) * 150 + (dx / d) * side;
+    movePlayer(pl, sx, sy, dt, false);
   } else {
-    // Hold goal-side: a point between the ball and your own goal, in
-    // your own lane, blended with your home anchor. Never an empty
-    // corner, never away from the play.
-    const gx = ownGoalX(pl.team);
-    const tx = ball.x + (gx - ball.x) * 0.4;
-    const ty = GOAL_Y + (ball.y - GOAL_Y) * 0.4;
-    movePlayer(pl, pl.hx * 0.5 + tx * 0.5, pl.hy * 0.5 + ty * 0.5, dt, false);
+    const [tx, ty] = shapeSpot(state, pl);
+    movePlayer(pl, tx, ty, dt, false);
   }
 }
 
 function updateChase(state, pl, dt) {
   const { ball } = state;
-  // Loose ball: the nearest player chases, everyone else converges.
-  // The old non-chaser shape drift (hx + 0.3 * ball offset) sent
-  // players back toward their anchors — away from a loose ball at
-  // their end. Now every outfielder's target is closer to the ball
-  // than they are, so nobody ever runs away from a loose ball.
+  // Loose ball: the nearest man from each team contests it, everyone
+  // else holds the shape. The v10 rule sent every outfielder
+  // converging on the loose ball, which read as a swarm chasing a
+  // dropped wallet; real teams send one and keep their lanes.
   const chaser = nearestToBall(state.players, pl.team, ball);
   if (chaser === pl) {
     // Intercept: run at where the ball will be, not where it is. A
@@ -130,26 +179,24 @@ function updateChase(state, pl, dt) {
     const t = Math.min(0.8, d / TUNE.sprintSpeed);
     movePlayer(pl, ball.x + ball.vx * t, ball.y + ball.vy * t, dt, true);
   } else {
-    // Converge: a spot on the ball's side of your home anchor, no
-    // farther than half your current distance from the ball. You
-    // close in while keeping your side of the shape.
-    const dx = pl.hx - ball.x, dy = pl.hy - ball.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const hold = Math.min(170, Math.hypot(pl.x - ball.x, pl.y - ball.y) * 0.5);
-    movePlayer(pl, ball.x + (dx / d) * hold, ball.y + (dy / d) * hold, dt, false);
+    const [tx, ty] = shapeSpot(state, pl);
+    movePlayer(pl, tx, ty, dt, false);
   }
 }
 
 function updateKeeper(state, pl, dt) {
   const { ball } = state;
-  const gx = ownGoalX(pl.team);
+  // The keeper's own goal this half — after the swap he guards the
+  // other end, and every sign below follows from that.
+  const gx = defendingGoalX(state.half, pl.team);
+  const dir = attackDirFor(state.half, pl.team);
   pl.diveCd = Math.max(0, (pl.diveCd || 0) - dt);
 
   // Body block: a shot that actually hits the keeper is smothered and cleared.
   const ballSpeed = Math.hypot(ball.vx, ball.vy);
-  const towardGoal = pl.team === 'home' ? ball.vx < 0 : ball.vx > 0;
+  const towardGoal = dir > 0 ? ball.vx < 0 : ball.vx > 0;
   if (towardGoal && ballSpeed > 250 && Math.hypot(ball.x - pl.x, ball.y - pl.y) < 30) {
-    ball.vx = attackDir(pl.team) * 320;
+    ball.vx = dir * 320;
     ball.vy = (Math.random() - 0.5) * 260;
     ball.owner = null;
     ball.specialShot = false;
@@ -174,14 +221,15 @@ function updateKeeper(state, pl, dt) {
     return;
   }
 
-  // Hold the line, tracking the ball's height.
-  const tx = gx + (pl.team === 'home' ? 26 : -26);
+  // Hold the line, tracking the ball's height. The keeper stands a
+  // step in front of whichever goal he is defending this half.
+  const tx = gx + dir * 26;
   const ty = GOAL_Y + (ball.y - GOAL_Y) * 0.32;
   movePlayer(pl, tx, ty, dt, false);
 
   // React to a shot: lunge for the point where the ball will cross the line.
   // Close-range corner shots beat the reaction; long or central ones get saved.
-  const ballToGoal = pl.team === 'home' ? ball.vx < -450 : ball.vx > 450;
+  const ballToGoal = dir > 0 ? ball.vx < -450 : ball.vx > 450;
   const dist = Math.abs(ball.x - gx);
   if (ballToGoal && dist < 320 && pl.diveCd <= 0 && Math.abs(ball.y - GOAL_Y) < 130) {
     pl.diveDelay = ball.specialShot ? 0.3 : 0.22;
@@ -230,7 +278,7 @@ export function bestPassTarget(state, pl) {
   let best = null, bs = -1e9;
   for (const q of state.players) {
     if (q.team !== pl.team || q === pl || q.role === 'GK') continue;
-    const dir = attackDir(pl.team);
+    const dir = attackDirFor(state.half, pl.team);
     const forward = (q.x - pl.x) * dir;
     const d = Math.hypot(q.x - pl.x, q.y - pl.y);
     if (d < 40) continue;
@@ -253,7 +301,7 @@ export function passTo(state, pl, mate) {
 
 export function shootAtGoal(state, pl) {
   const { ball } = state;
-  const gx = goalX(pl.team);
+  const gx = attackingGoalX(state.half, pl.team);
   const aimY = GOAL_Y + (Math.random() - 0.5) * 90;
   pl.kickCd = 0.9;
   kickBall(ball, pl.x, pl.y, gx, aimY, TUNE.shootSpeed, 120);

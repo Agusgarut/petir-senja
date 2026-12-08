@@ -3,7 +3,7 @@
 // out-of-play detection (throw-in, goal kick, corner, goal). The ball's
 // 3D body, shadow and trail live in stage3d.js; this file never draws.
 
-import { PITCH, GOAL, GOAL_Y, TUNE } from './config.js';
+import { PITCH, GOAL, GOAL_Y, TUNE, teamAttackingSide } from './config.js';
 
 export function makeBall() {
   return {
@@ -49,19 +49,21 @@ export function updateBall(ball, dt) {
   return speed;
 }
 
-// Returns 'goal-home' | 'goal-away' | 'throw' | 'goalkick' | 'corner' | null
-export function checkOutOfPlay(ball) {
+// Returns 'goal-home' | 'goal-away' | 'throw' | 'goalkick' | 'corner' | null.
+// Half-aware: a goal in the left net is scored by whoever attacks left
+// this half, and a corner is given when the defending team touched it
+// last — both answers flip at half time with the teams.
+export function checkOutOfPlay(ball, half) {
   const { x, y, w, h } = PITCH;
   if (ball.y < y || ball.y > y + h) return 'throw';
-  if (ball.x < x) {
-    if (Math.abs(ball.y - GOAL_Y) < GOAL.half) return 'goal-away';
-    return ball.lastTouch === 'home' ? 'corner' : 'goalkick';
+  const side = ball.x < x ? 'left' : ball.x > x + w ? 'right' : null;
+  if (!side) return null;
+  const attacker = teamAttackingSide(half || 1, side);
+  if (Math.abs(ball.y - GOAL_Y) < GOAL.half) {
+    return attacker === 'home' ? 'goal-home' : 'goal-away';
   }
-  if (ball.x > x + w) {
-    if (Math.abs(ball.y - GOAL_Y) < GOAL.half) return 'goal-home';
-    return ball.lastTouch === 'away' ? 'corner' : 'goalkick';
-  }
-  return null;
+  const defender = attacker === 'home' ? 'away' : 'home';
+  return ball.lastTouch === defender ? 'corner' : 'goalkick';
 }
 
 // (The 2D ball drawing moved to the 3D stadium in stage3d.js;

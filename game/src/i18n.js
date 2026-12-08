@@ -37,6 +37,7 @@ const ID = {
     gaugeAway: 'PETIR BADAI BIRU',
     ready: 'SIAP! TEKAN E',
     readyShort: 'SIAP!',
+    denied: 'BELUM SIAP!',
     stamina: 'STAMINA',
     speech: {
       special: ['FAJAR!', 'PERCAYA PADA', 'PETIRMU!'],
@@ -61,6 +62,8 @@ const ID = {
     throwIn: 'LEMPARAN KE DALAM',
     goalKick: 'TENDANGAN GAWANG',
     corner: 'TENDANGAN SUDUT',
+    kickoff: 'KICK OFF',
+    halfTime: 'HALF TIME',
     goalSub: 'FAJAR #9 — tendangan keras dari luar kotak!',
     goalSubMin: 'menit',
   },
@@ -127,6 +130,7 @@ const EN = {
     gaugeAway: 'BADAI BIRU LIGHTNING',
     ready: 'READY! PRESS E',
     readyShort: 'READY!',
+    denied: 'NOT READY!',
     stamina: 'STAMINA',
     speech: {
       special: ['FAJAR!', 'BELIEVE IN', 'YOUR LIGHTNING!'],
@@ -151,6 +155,8 @@ const EN = {
     throwIn: 'THROW-IN',
     goalKick: 'GOAL KICK',
     corner: 'CORNER KICK',
+    kickoff: 'KICK OFF',
+    halfTime: 'HALF TIME',
     goalSub: 'FAJAR #9 — a rocket from outside the box!',
     goalSubMin: 'min',
   },

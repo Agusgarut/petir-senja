@@ -85,6 +85,8 @@ export const FORMATIONS = [
 export const TUNE = {
   playerSpeed: 168,
   sprintSpeed: 246,
+  playerAccel: 720,   // px/s^2 toward the wanted velocity: legs ramp
+  // up and pull up over ~0.25s instead of snapping to full speed
   sprintDrain: 34,     // stamina per second while sprinting
   staminaRegen: 16,    // per second while not sprinting
   tackleRange: 26,
@@ -131,3 +133,30 @@ export const MENTALITY = {
   seimbang: { press: 2, support: 150, label: 'SEIMBANG' },
   menyerang: { press: 3, support: 230, label: 'MENYERANG' },
 };
+
+// --- which way is each team attacking? ------------------------------------
+// Home attacks the right goal in the first half; at half time the teams
+// swap ends, so in the second half home attacks left. Every system that
+// cares about direction — shots, the PETIR rocket, keeper ends, AI
+// steering, goal detection — asks these helpers with the current half
+// instead of hard-coding "home attacks right".
+export function attackDirFor(half, team) {
+  const homeRight = half !== 2;
+  if (team === 'home') return homeRight ? 1 : -1;
+  return homeRight ? -1 : 1;
+}
+
+// X of the goal line a team is attacking / defending this half.
+export function attackingGoalX(half, team) {
+  return attackDirFor(half, team) > 0 ? PITCH.x + PITCH.w : PITCH.x;
+}
+export function defendingGoalX(half, team) {
+  return attackDirFor(half, team) > 0 ? PITCH.x : PITCH.x + PITCH.w;
+}
+
+// The team attacking the goal on a given side of the pitch.
+export function teamAttackingSide(half, side) {
+  const rightAttacker = attackDirFor(half, 'home') > 0 ? 'home' : 'away';
+  if (side === 'right') return rightAttacker;
+  return rightAttacker === 'home' ? 'away' : 'home';
+}

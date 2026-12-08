@@ -86,14 +86,20 @@ function drawGauge(ctx, state) {
   ctx.fillText(tr('hud.gauge'), x0 + 14, y0 + gh / 2 + 1);
   drawBolt(ctx, x0 + 96, y0 + gh / 2, 15, '#FFD23F');
   // Eight segments: filled cyan for the home meter, gold when full.
+  // A denied PETIR press flashes the whole gauge red for a beat, so
+  // the player sees exactly which meter is not ready yet.
   const segW = 30, segGap = 5, sx = x0 + 122, sy = y0 + 11, sh = 24;
   const filled = Math.round((state.meter.home / 100) * 8);
   const ready = state.meter.home >= 100;
+  const denied = !!(state.denied && state.denied.t > 0);
+  const flashOn = denied && Math.floor(state.denied.t * 10) % 2 === 0;
   for (let i = 0; i < 8; i++) {
     const on = i < filled;
-    ctx.fillStyle = on ? (ready ? '#FFD23F' : '#38BDF8') : 'rgba(255,255,255,0.16)';
+    ctx.fillStyle = flashOn
+      ? (on ? '#F43F5E' : 'rgba(244,63,94,0.35)')
+      : on ? (ready ? '#FFD23F' : '#38BDF8') : 'rgba(255,255,255,0.16)';
     ctx.fillRect(sx + i * (segW + segGap), sy, segW, sh);
-    ctx.strokeStyle = '#FFFFFF';
+    ctx.strokeStyle = flashOn ? '#F43F5E' : '#FFFFFF';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(sx + i * (segW + segGap), sy, segW, sh);
   }
@@ -113,22 +119,23 @@ function drawGauge(ctx, state) {
   // on a dark pill (v6): the text sits over the busy crowd band in
   // the special frame, and without a backing it drowned in the
   // panorama. The pill clears the away bar above it and the kicker
-  // panel below it.
-  if (ready) {
+  // panel below it. The denied shout takes the same pill in red:
+  // BELUM SIAP, right where the eye already is.
+  if (ready || denied) {
     const pillW = 190, pillH = 30;
     const pillX = x0 + gw / 2 - pillW / 2, pillY = y0 + gh + 42;
     ctx.fillStyle = 'rgba(11,30,58,0.92)';
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 8);
     ctx.fill();
-    ctx.strokeStyle = '#FFD23F';
+    ctx.strokeStyle = denied ? '#F43F5E' : '#FFD23F';
     ctx.lineWidth = 2.5;
     ctx.stroke();
-    ctx.fillStyle = '#FFD23F';
+    ctx.fillStyle = denied ? '#F43F5E' : '#FFD23F';
     ctx.font = FONT.sans(16);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(tr('hud.ready'), x0 + gw / 2, pillY + pillH / 2 + 1);
+    ctx.fillText(tr(denied ? 'hud.denied' : 'hud.ready'), x0 + gw / 2, pillY + pillH / 2 + 1);
   }
 }
 
@@ -236,6 +243,11 @@ function fitLabel(ctx, text, maxW, startPx) {
 function drawActionBar(ctx, state) {
   const y0 = H - 104, ph = 94, pw = 305, gap = 6;
   const ready = state.meter.home >= 100;
+  // The special panel flashes with the gauge on a denied press — on
+  // the phone the player's eyes (and thumb) are down here, not on the
+  // gauge, so the "not yet" has to show on the button itself.
+  const deniedFlash = !!(state.denied && state.denied.t > 0)
+    && Math.floor(state.denied.t * 10) % 2 === 0;
   const labels = tr('hud.actions');
   ACTIONS.forEach((a, i) => {
     const x = 20 + i * (pw + gap);
@@ -248,10 +260,11 @@ function drawActionBar(ctx, state) {
     ctx.lineTo(x, y0 + ph);
     ctx.closePath();
     const dimmed = a.special && !ready;
-    ctx.fillStyle = dimmed ? '#7A1020' : a.color;
+    ctx.fillStyle = a.special && deniedFlash ? '#F43F5E' : dimmed ? '#7A1020' : a.color;
     ctx.fill();
-    ctx.strokeStyle = a.special && ready ? '#FFD23F' : '#FFFFFF';
-    ctx.lineWidth = a.special && ready ? 5 : 3.5;
+    ctx.strokeStyle = a.special && deniedFlash ? '#FFFFFF'
+      : a.special && ready ? '#FFD23F' : '#FFFFFF';
+    ctx.lineWidth = a.special && (ready || deniedFlash) ? 5 : 3.5;
     ctx.stroke();
     if (a.special && ready) {
       ctx.save();

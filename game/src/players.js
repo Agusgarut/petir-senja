@@ -35,15 +35,19 @@ function formationAnchor(role, i) {
 
 // Re-anchor a team's home positions to one of the FORMATIONS entries.
 // The away team always keeps the default shape; only the home team
-// (ELANG SENJA) changes shape from the tactics screen.
-export function applyFormation(players, idx) {
+// (ELANG SENJA) changes shape from the tactics screen. In the second
+// half home defends the other end, so the anchor fractions mirror —
+// a formation picked after the break still puts the backs in front of
+// the goal home is actually defending.
+export function applyFormation(players, idx, half) {
   const f = FORMATIONS[idx] || FORMATIONS[0];
   for (const pl of players) {
     if (pl.team !== 'home') continue;
     const key = pl.role === 'DF' && pl.num === 3 ? 'DF2' : pl.role;
     const a = f.anchors[key] || f.anchors[pl.role];
     if (!a) continue;
-    pl.hx = PITCH.x + a[0] * PITCH.w;
+    const fx = half === 2 ? 1 - a[0] : a[0];
+    pl.hx = PITCH.x + fx * PITCH.w;
     pl.hy = PITCH.y + a[1] * PITCH.h;
   }
 }
@@ -51,8 +55,8 @@ export function applyFormation(players, idx) {
 // Formation change from the tactics screen: re-anchor AND move the
 // home players (except the one you control) straight to the new shape,
 // so the change is visible the moment you resume. The ball stays put.
-export function applyFormationAndTeleport(players, idx, controlled) {
-  applyFormation(players, idx);
+export function applyFormationAndTeleport(players, idx, controlled, half) {
+  applyFormation(players, idx, half);
   for (const pl of players) {
     if (pl.team !== 'home' || pl === controlled) continue;
     pl.x = pl.hx; pl.y = pl.hy;
@@ -69,31 +73,62 @@ export function resetPositions(players, keepScore) {
   }
 }
 
+// Stay inside the pitch (keepers may step into the net mouth a little).
+function clampToPitch(pl) {
+  const m = TUNE.playerRadius;
+  pl.x = Math.max(PITCH.x - 8 + m * 0.4, Math.min(PITCH.x + PITCH.w + 8 - m * 0.4, pl.x));
+  pl.y = Math.max(PITCH.y + m, Math.min(PITCH.y + PITCH.h - m, pl.y));
+}
+
 export function movePlayer(pl, tx, ty, dt, sprint) {
   const dx = tx - pl.x, dy = ty - pl.y;
   const d = Math.hypot(dx, dy);
-  if (d < 4) { pl.vx = 0; pl.vy = 0; return; }
   // speedMul is the difficulty dial: the away team runs slower on MUDAH
   // and faster on LEGEND. Home players stay at 1 unless a system sets it.
   const mul = pl.speedMul ?? 1;
-  let speed = TUNE.playerSpeed * mul;
+  let top = TUNE.playerSpeed * mul;
   if (sprint && pl.stamina > 1) {
-    speed = TUNE.sprintSpeed * mul;
+    top = TUNE.sprintSpeed * mul;
     pl.stamina = Math.max(0, pl.stamina - TUNE.sprintDrain * dt);
   } else {
     pl.stamina = Math.min(100, pl.stamina + TUNE.staminaRegen * dt);
   }
   // Tired legs run slower.
-  if (pl.stamina < 25) speed *= 0.82;
-  pl.vx = (dx / d) * speed;
-  pl.vy = (dy / d) * speed;
+  if (pl.stamina < 25) top *= 0.82;
+  // Arrive: the wanted speed eases off as the target nears, so a
+  // player settles into his spot instead of snapping to a halt on it
+  // or orbiting around it at full pace.
+  const want = d < 1 ? 0 : Math.min(top, d * 5);
+  const wx = d < 1 ? 0 : (dx / d) * want;
+  const wy = d < 1 ? 0 : (dy / d) * want;
+  // Legs ramp: velocity chases the wanted velocity under an
+  // acceleration limit, so nobody is at full speed the frame he
+  // turns, and nobody stops dead the frame he arrives.
+  const dvx = wx - pl.vx, dvy = wy - pl.vy;
+  const dv = Math.hypot(dvx, dvy);
+  const maxDv = TUNE.playerAccel * dt;
+  if (dv <= maxDv) {
+    pl.vx = wx; pl.vy = wy;
+  } else {
+    pl.vx += (dvx / dv) * maxDv;
+    pl.vy += (dvy / dv) * maxDv;
+  }
   pl.x += pl.vx * dt;
   pl.y += pl.vy * dt;
   if (Math.abs(pl.vx) > 4) pl.face = pl.vx > 0 ? 1 : -1;
-  // Stay inside the pitch (keepers may step into the net mouth a little).
-  const m = TUNE.playerRadius;
-  pl.x = Math.max(PITCH.x - 8 + m * 0.4, Math.min(PITCH.x + PITCH.w + 8 - m * 0.4, pl.x));
-  pl.y = Math.max(PITCH.y + m, Math.min(PITCH.y + PITCH.h - m, pl.y));
+  clampToPitch(pl);
+}
+
+// No input: the controlled player pulls up over a few strides instead
+// of freezing mid-run the frame the keys come up.
+export function coastPlayer(pl, dt) {
+  const damp = Math.exp(-6 * dt);
+  pl.vx *= damp;
+  pl.vy *= damp;
+  if (Math.hypot(pl.vx, pl.vy) < 4) { pl.vx = 0; pl.vy = 0; }
+  pl.x += pl.vx * dt;
+  pl.y += pl.vy * dt;
+  clampToPitch(pl);
 }
 
 // (The 2D player drawing moved to the 3D stadium in stage3d.js;

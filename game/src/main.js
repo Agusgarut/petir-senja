@@ -3,11 +3,15 @@
 // possession, goals, restarts, and the render order. All game rules live
 // here; rendering and brains live in the other files.
 
-import { W, H, PITCH, GOAL, GOAL_Y, TEAMS, TUNE, MATCH_REAL_SECONDS, DIFF } from './config.js';
-import { makePlayers, resetPositions, movePlayer, applyFormation, applyFormationAndTeleport } from './players.js';
-import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, kickBall } from './ball.js';
-import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './ai.js';
+import { W, H, PITCH, GOAL_Y, TUNE, MATCH_REAL_SECONDS, DIFF, attackingGoalX } from './config.js';
+import { makePlayers, resetPositions, movePlayer, coastPlayer, applyFormation, applyFormationAndTeleport } from './players.js';
+import { makeBall, updateBall, checkOutOfPlay, kickBall } from './ball.js';
+import { updateAI, nearestToBall, bestPassTarget, passTo } from './ai.js';
 import { triggerSpecial, updateSpecial } from './special.js';
+import {
+  beginGoalCeremony, beginHalfTime, beginKickoffSet,
+  updateCeremony, denySpecial, updateDenied,
+} from './restart.js';
 import { drawCinemaArt } from './cinemaArt.js';
 import { loadArt } from './art.js';
 import { loadFonts } from './fonts.js';
@@ -41,6 +45,9 @@ export function newState() {
   const ball = makeBall();
   return {
     phase: 'title', // title | play | tactics | fulltime
+    half: 1, // 1 | 2 — home attacks right, then left after the swap
+    ceremony: null, // dead-ball beat: goal | halftime | set (restart.js)
+    denied: null, // denied-special feedback timer { t } (restart.js)
     time: 0,
     clock: 0, // real seconds of play elapsed
     score: { home: 0, away: 0 },
@@ -133,15 +140,16 @@ function startMatch() {
   // The picks really change the match: formation re-anchors the home
   // team, difficulty sets the away team's speed and pressers (DERBY
   // SENJA adds one more presser on top).
-  applyFormation(state.players, state.formation);
+  applyFormation(state.players, state.formation, state.half);
   const d = DIFF[state.difficulty];
   for (const pl of state.players) {
     pl.speedMul = pl.team === 'away' ? d.speed : 1;
   }
   state.pressCount = d.press + (state.mode === 'derby' ? 1 : 0);
   state.phase = 'play';
-  resetBallKickoff(state.ball, 'home');
-  sfxWhistle(false);
+  // Match start gets the same ceremony as every restart: teams set in
+  // their own halves, ball on the center spot, KICK OFF beat, whistle.
+  beginKickoffSet(state, 'home');
 }
 
 // Back to the title menu (ESC on the FULL TIME screen), keeping the
@@ -170,42 +178,31 @@ function endMatch() {
   state.rating = matchRating(state);
 }
 
-function kickoffAfterGoal(scoringTeam) {
-  resetPositions(state.players);
-  resetBallKickoff(state.ball, scoringTeam === 'home' ? 'away' : 'home');
-  state.controlled = state.players.find((p) => p.team === 'home' && p.role === 'FW');
-  state.special = null;
-  state.deadBall = false;
-}
-
 function doGoal(team) {
   state.deadBall = true;
   state.ball.vx = 0; state.ball.vy = 0; // the ball stays in the net
-  state.ball.x = team === 'home' ? PITCH.x + PITCH.w - 6 : PITCH.x + 6;
+  state.ball.owner = null;
+  // Park the ball in the net it just crossed — whichever end that is
+  // this half, the scoring team attacked it.
+  const netX = attackingGoalX(state.half, team);
+  state.ball.x = netX > PITCH.x + PITCH.w / 2 ? netX - 6 : netX + 6;
   state.score[team] += 1;
   const scorer = team === 'home' ? 'ELANG SENJA' : 'BADAI BIRU';
   state.banner = {
     text: `GOOOL!  ${scorer}!`,
     sub: `${state.score.home} — ${state.score.away}   •   ${tr('banner.goalSubMin')} ${gameClock(state)}`,
-    t: 2.4, color: team === 'home' ? '#E11D48' : '#2563EB',
+    t: 1.8, color: team === 'home' ? '#E11D48' : '#2563EB',
   };
   state.confetti = makeConfetti();
   state.shake = 8;
   if (team === 'home') { crowdCheer(state.crowd, true); sfxCheer(); }
   else crowdGroan(state.crowd);
   state.events.push({ type: 'goal', team, t: state.time });
-  // The timeout belongs to THIS state object: if the player restarts
-  // before it fires, the new match must not be reset by the old goal.
-  // And if the player is sitting in the tactics pause when the timer
-  // fires, the kickoff waits instead of being skipped — a skipped
-  // kickoff would leave deadBall true and the match stuck forever.
-  const scoredState = state;
-  const waitKickoff = () => {
-    if (state !== scoredState) return;
-    if (state.phase === 'play') { kickoffAfterGoal(team); return; }
-    setTimeout(waitKickoff, 300);
-  };
-  setTimeout(waitKickoff, 2400);
+  // The ceremony owns what happens next: banner beat with everyone
+  // standing still, then the kickoff set at the center spot for the
+  // conceding team, KICK OFF beat, whistle, live. No timers to go
+  // stale across a restart, no teleport into live play.
+  beginGoalCeremony(state, team);
 }
 
 function restartAfterDeadBall(kind) {
@@ -243,33 +240,38 @@ function controlledActs(dt) {
   const mv = moveVector(input);
   const sprint = input.keys.has('shift');
   if (mv.active) {
-    const sp = sprint && pl.stamina > 1 ? TUNE.sprintSpeed : TUNE.playerSpeed;
-    const tx = pl.x + mv.x * 60, ty = pl.y + mv.y * 60;
-    movePlayer(pl, tx, ty, dt, sprint);
-    if (ball.owner === pl) {
-      ball.x = pl.x + pl.face * 20;
-      ball.y = pl.y + 8;
-      ball.vx = pl.vx; ball.vy = pl.vy;
-    }
+    movePlayer(pl, pl.x + mv.x * 60, pl.y + mv.y * 60, dt, sprint);
   } else {
+    // Keys up: pull up over a few strides, never a dead stop.
+    coastPlayer(pl, dt);
     pl.stamina = Math.min(100, pl.stamina + TUNE.staminaRegen * dt);
-    pl.vx = 0; pl.vy = 0;
   }
 
-  // Pick up a loose ball.
-  if (!ball.owner && Math.hypot(ball.x - pl.x, ball.y - pl.y) < 26) {
+  // Pick up a loose ball — but never a ball that is still flying: the
+  // PETIR rocket leaves the shooter's feet at full speed inside
+  // updateSpecial, before this runs, and an unconditional pickup here
+  // caught it at his own feet and pinned it dead. Passes (470) still
+  // arrive receivable; rockets (1180) and shots (760) fly on.
+  const ballSpeed = Math.hypot(ball.vx, ball.vy);
+  if (!ball.owner && ballSpeed < 520
+    && Math.hypot(ball.x - pl.x, ball.y - pl.y) < 26) {
     ball.owner = pl;
     ball.lastTouch = pl.team;
     ball.specialShot = false;
   }
 
   if (ball.owner === pl) {
+    // The ball lives at the carrier's feet, moving or standing.
+    ball.x = pl.x + pl.face * 20;
+    ball.y = pl.y + 8;
+    ball.vx = pl.vx; ball.vy = pl.vy;
     if (consumePress(input, ' ') || consumePress(input, 'spacebar')) {
       const mate = bestPassTarget(state, pl);
       if (mate) { passTo(state, pl, mate); sfxKick(0.4); }
     }
     if (consumePress(input, 'x') || input.mouse.clicked) {
-      const gx = PITCH.x + PITCH.w;
+      // Shoot at the goal home attacks THIS half.
+      const gx = attackingGoalX(state.half, 'home');
       const aimY = input.mouse.clicked
         ? Math.max(GOAL_Y - 70, Math.min(GOAL_Y + 70, input.mouse.cy))
         : GOAL_Y + (Math.random() - 0.5) * 90;
@@ -279,15 +281,27 @@ function controlledActs(dt) {
       state.stats.shots.home += 1;
       sfxKick(1);
     }
-    if (consumePress(input, 'e') || consumePress(input, 'c')) {
-      if (triggerSpecial(state, pl)) { sfxSpecial(); crowdWave(state.crowd); }
+  }
+
+  // PETIR is heard even when it cannot fire: a press without a full
+  // meter, or without the ball, flashes the gauge and buzzes instead
+  // of vanishing — silence read as a broken jurus on the phone.
+  if (consumePress(input, 'e') || consumePress(input, 'c')) {
+    if (ball.owner === pl && triggerSpecial(state, pl)) {
+      sfxSpecial();
+      crowdWave(state.crowd);
+    } else {
+      denySpecial(state);
     }
   }
 }
 
 // --- frame loop ----------------------------------------------------------------
 
-function update(dt) {
+// dt is game time (capped, so a slow renderer slows the match instead
+// of teleporting it); realDt is wall time, used only for ceremony
+// beats, banners and the denied flash so they always get their moment.
+function update(dt, realDt) {
   state.time += dt;
   state.blinkT += dt;
   if (state.blinkT > 0.55) { state.blink = !state.blink; state.blinkT = 0; }
@@ -301,7 +315,8 @@ function update(dt) {
   // Frozen preset frames (screenshots) never advance banners, clock or play.
   if (state.shotFrozen) { clearPresses(input); return; }
 
-  if (state.banner) state.banner.t -= dt;
+  if (state.banner) state.banner.t -= realDt;
+  updateDenied(state, realDt);
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 26);
   if (state.specialFx) {
     state.specialFx.t += dt;
@@ -338,9 +353,9 @@ function update(dt) {
 
   if (state.phase === 'tactics') {
     // Frozen: no clock, no AI while the tactics screen is open.
-    if (consumePress(input, '1')) { state.formation = 0; applyFormationAndTeleport(state.players, 0, state.controlled); }
-    if (consumePress(input, '2')) { state.formation = 1; applyFormationAndTeleport(state.players, 1, state.controlled); }
-    if (consumePress(input, '3')) { state.formation = 2; applyFormationAndTeleport(state.players, 2, state.controlled); }
+    if (consumePress(input, '1')) { state.formation = 0; applyFormationAndTeleport(state.players, 0, state.controlled, state.half); }
+    if (consumePress(input, '2')) { state.formation = 1; applyFormationAndTeleport(state.players, 1, state.controlled, state.half); }
+    if (consumePress(input, '3')) { state.formation = 2; applyFormationAndTeleport(state.players, 2, state.controlled, state.half); }
     const mLeft = consumePress(input, 'arrowleft');
     const mRight = consumePress(input, 'arrowright');
     if (mLeft || mRight) {
@@ -366,8 +381,9 @@ function update(dt) {
     return;
   }
 
-  // TAB opens the tactics pause (not during a special freeze).
-  if (!state.special && consumePress(input, 'tab')) {
+  // TAB opens the tactics pause (not during a special freeze, and not
+  // mid-ceremony — the restart beat is short and the referee owns it).
+  if (!state.special && !state.ceremony && consumePress(input, 'tab')) {
     state.phase = 'tactics';
     clearPresses(input);
     return;
@@ -377,7 +393,24 @@ function update(dt) {
   updateSpecial(state, dt);
   const frozen = !!state.special && !state.special.done;
 
+  // Dead-ball ceremony: goal banner, half-time swap, kickoff set.
+  // Players, ball and match clock all hold still until the whistle.
+  if (state.ceremony) {
+    updateCeremony(state, realDt);
+    clearPresses(input);
+    return;
+  }
+
   if (!frozen) {
+    // 45:00 — the break. Checked before the clock advances so the
+    // whistle lands on the minute, and only in live play: a goal
+    // ceremony running over the mark hands straight to half time
+    // inside updateCeremony instead.
+    if (state.half === 1 && state.clock >= MATCH_REAL_SECONDS / 2) {
+      beginHalfTime(state);
+      clearPresses(input);
+      return;
+    }
     state.clock += dt;
     // Possession clock.
     if (state.ball.owner) state.stats.possTime[state.ball.owner.team] += dt;
@@ -407,7 +440,7 @@ function update(dt) {
       }
     }
 
-    const out = state.deadBall ? null : checkOutOfPlay(state.ball);
+    const out = state.deadBall ? null : checkOutOfPlay(state.ball, state.half);
     if (out === 'goal-home') doGoal('home');
     else if (out === 'goal-away') doGoal('away');
     else if (out) restartAfterDeadBall(out);
@@ -450,9 +483,10 @@ function render() {
 }
 
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const realDt = Math.min(0.25, (now - last) / 1000);
+  const dt = Math.min(0.05, realDt);
   last = now;
-  update(dt);
+  update(dt, realDt);
   render();
   requestAnimationFrame(frame);
 }

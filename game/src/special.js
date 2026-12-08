@@ -4,7 +4,7 @@
 // three slanted panels, halftone dots, speed lines, a close-up face and a
 // giant shout — then the ball rockets at the goal with a light trail.
 
-import { PITCH, GOAL_Y, TUNE, W, H } from './config.js';
+import { GOAL_Y, TUNE, W, H, attackingGoalX } from './config.js';
 import { FONT } from './fonts.js';
 import { kickBall } from './ball.js';
 
@@ -24,8 +24,10 @@ export function updateSpecial(state, dt) {
   s.t += dt;
   if (s.t >= s.dur && !s.done) {
     s.done = true;
-    // The rocket: near-unstoppable, with lift and a light trail.
-    const gx = shooterGoalX(s.shooter.team);
+    // The rocket: near-unstoppable, with lift and a light trail. It
+    // flies at the goal the shooter's team attacks THIS half — after
+    // the swap the PETIR turns around with everyone else.
+    const gx = attackingGoalX(state.half, s.shooter.team);
     const aimY = GOAL_Y + (Math.random() - 0.5) * 60;
     kickBall(state.ball, s.shooter.x, s.shooter.y, gx, aimY, TUNE.specialSpeed, 200);
     state.ball.specialShot = true; // the keeper reacts late and slow to it
@@ -37,10 +39,6 @@ export function updateSpecial(state, dt) {
     state.events.push({ type: 'special', team: s.shooter.team, t: state.time });
   }
   if (s.done && s.t >= s.dur + 0.25) state.special = null;
-}
-
-function shooterGoalX(team) {
-  return team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
 }
 
 export function drawSpecial(ctx, state) {

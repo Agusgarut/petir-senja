@@ -470,6 +470,10 @@ function makeSpritePlayer(pl) {
   g.userData.isSprite = true;
   g.userData.parts = { spr, chip };
   g.userData.spriteKey = '';
+  // Run-cycle state: stride phase advances with distance covered, so
+  // the bob frequency follows the legs — sprint steps quicker than a
+  // jog, and standing still the phase (and the body) simply stops.
+  g.userData.stride = { phase: Math.random() * Math.PI * 2, lx: null, ly: null };
   return g;
 }
 
@@ -495,11 +499,42 @@ function syncSpritePlayer(g, pl, ps) {
   }
   spr.material.map = faceLeft ? art.texFlip : art.tex;
   spr.material.needsUpdate = true;
+  const baseW = Math.min(SPRITE_W_MAX, SPRITE_H * art.aspect);
   if (diving) {
     spr.scale.set(SPRITE_W_MAX, SPRITE_W_MAX / art.aspect, 1);
   } else {
-    spr.scale.set(Math.min(SPRITE_W_MAX, SPRITE_H * art.aspect), SPRITE_H, 1);
+    spr.scale.set(baseW, SPRITE_H, 1);
   }
+  // Procedural run cycle. One static pose sliding across the grass
+  // read as stiff and floating, so the body now rides its stride:
+  // vertical bob synced to distance covered (sprint steps quicker
+  // than a jog, standing still nothing moves), a light lean rock on
+  // top of the directional lean, and a whisper of squash-and-stretch
+  // — stretch rising, squash at footfall. The blob shadow is a
+  // separate mesh pinned to the turf, so the feet still read as
+  // planted while the body floats through the flight phase. Keepers
+  // never bob: ready stance is stillness, the dive is already drama.
+  const stride = g.userData.stride;
+  const spd = Math.hypot(pl.vx, pl.vy);
+  let bobY = 0, rock = 0;
+  if (key === 'home' || key === 'away') {
+    if (stride.lx !== null) {
+      const covered = Math.hypot(pl.x - stride.lx, pl.y - stride.ly);
+      // Clamp the step so a kickoff teleport cannot spin the phase.
+      stride.phase += Math.min(covered, 30) * (Math.PI * 2 / 65);
+    }
+    stride.lx = pl.x;
+    stride.ly = pl.y;
+    const effort = Math.min(1, spd / 200);
+    if (spd > 12) {
+      bobY = 0.16 * effort * (1 - Math.cos(stride.phase)) / 2;
+      rock = 0.035 * effort * Math.sin(stride.phase);
+      const stretch = 0.03 * effort * Math.sin(stride.phase);
+      spr.scale.y = SPRITE_H * (1 + stretch);
+      spr.scale.x = baseW * (1 - stretch * 0.7);
+    }
+  }
+  spr.position.y = bobY;
   // Run lean: the figure tilts forward into its run, so even a frozen
   // frame reads as motion in a direction. Live players lean from
   // their velocity; a staged preset (frozen, vx = 0) leans from the
@@ -509,9 +544,8 @@ function syncSpritePlayer(g, pl, ps) {
   // (center 0.5, 0), so the lean reads as a forward pitch, not a spin.
   let lean = 0;
   if (!diving && (key === 'home' || key === 'away')) {
-    const spd = Math.hypot(pl.vx, pl.vy);
     if (spd > 12) {
-      lean = (pl.vx < 0 ? 1 : -1) * Math.min(0.14, spd * 0.0006);
+      lean = (pl.vx < 0 ? 1 : -1) * Math.min(0.14, spd * 0.0006) + rock;
     } else if (pl.lean) {
       lean = pl.lean;
     }
