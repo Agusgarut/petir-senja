@@ -18,12 +18,20 @@ export function applyShotPreset(state, name) {
   const fwAway = away.find((p) => p.role === 'FW');
 
   if (name === 'cover') {
-    // v8: the cover is a shot moment, not a midfield kickoff. FAJAR has
-    // just struck from the edge of the box: the ball is in flight toward
-    // the away goal, rising, with a seeded trail behind it so the ghost
-    // trail shows in the frozen frame. A defender closes, the keeper is
-    // set on his line, a teammate makes the far-post run. The camera
-    // (medium) still keeps both goals in frame.
+    // v10: the cover is a shot moment with a story every player tells.
+    // FAJAR has just struck from the edge of the box: the ball is in
+    // flight toward the away goal, rising, with a seeded trail behind
+    // it so the comet trail shows in the frozen frame. The whole
+    // frame runs TOWARD the ball or the goal — nobody runs away from
+    // it. Home surge right (FAJAR follow-through, ARGA far-post run,
+    // both full-backs pushing up); away scramble right too (DIKA
+    // closing the shooter a step too late, SENA dropping to the line,
+    // YOGA and TAMA tracking back). Every outfield face and lean is
+    // set explicitly: the frozen preset never runs physics, so vx is
+    // 0 and the flip would otherwise fall back to each team's idle
+    // facing — which sent the whole away team running left, away from
+    // the ball at their end. Keepers face the ball (RAKA right, RENO
+    // left). The camera (medium) still keeps both goals in frame.
     state.phase = 'play';
     state.camMode = 'medium'; // both goals in frame, players ~80px tall
     state.clock = 31; // ~23'
@@ -33,17 +41,33 @@ export function applyShotPreset(state, name) {
     ball.vx = 520; ball.vy = -40;
     ball.owner = null;
     // Trail history for the frozen frame: seven points arcing back
-    // toward midfield, newest last, so the ghost trail reads.
+    // toward midfield, newest last, so the comet trail reads.
     ball.trail = [];
     for (let i = 7; i >= 1; i--) {
       ball.trail.push({ x: ball.x - i * 38, y: ball.y + i * 7, s: 520 });
     }
-    fw.x = ball.x - 55; fw.y = ball.y + 20; // follow-through, behind the shot
-    mf.x = ball.x - 200; mf.y = GOAL_Y + 120; // far-post run
+    // stage: place a player, face him at the play, lean him into the
+    // run. lean -0.12 tilts right, +0.12 tilts left; keepers stay 0.
+    const stage = (pl, x, y, face, lean) => {
+      pl.x = x; pl.y = y; pl.face = face; pl.lean = lean || 0;
+      pl.vx = 0; pl.vy = 0;
+    };
+    const bimo = home.find((p) => p.name === 'BIMO');
+    const dimas = home.find((p) => p.name === 'DIMAS');
+    const gkHome = home.find((p) => p.role === 'GK');
+    const sena = away.find((p) => p.name === 'SENA');
+    const yoga = away.find((p) => p.role === 'MF');
+    stage(fw, ball.x - 55, ball.y + 20, 1, -0.12); // follow-through, behind the shot
+    stage(mf, ball.x - 200, GOAL_Y + 120, 1, -0.12); // far-post run
+    stage(bimo, 520, GOAL_Y - 110, 1, -0.12); // full-back pushing up
+    stage(dimas, 520, GOAL_Y + 110, 1, -0.12); // full-back pushing up
+    stage(gkHome, PITCH.x + 45, GOAL_Y, 1, 0); // set, watching the ball
     const df = away.find((p) => p.role === 'DF');
-    df.x = ball.x - 85; df.y = ball.y - 70; // closing, a step too late
-    fwAway.x = PITCH.x + PITCH.w * 0.55; fwAway.y = GOAL_Y + 150;
-    gkAway.x = PITCH.x + PITCH.w - 28; gkAway.y = GOAL_Y + 12; // set on the line
+    stage(df, ball.x - 85, ball.y - 70, 1, -0.12); // closing, a step too late
+    stage(sena, ball.x + 52, GOAL_Y + 80, 1, -0.12); // dropping to the line
+    stage(yoga, ball.x - 268, GOAL_Y + 40, 1, -0.12); // tracking back
+    stage(fwAway, ball.x - 248, GOAL_Y + 150, 1, -0.12); // tracking back
+    stage(gkAway, PITCH.x + PITCH.w - 28, GOAL_Y + 12, -1, 0); // set on the line
     gkAway.dive = 0;
     state.meter.home = 88; state.meter.away = 41;
     state.controlled = fw;

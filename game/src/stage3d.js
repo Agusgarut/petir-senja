@@ -8,12 +8,14 @@
 // canvas by hud.js / special.js, on top of this scene.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { PITCH, GOAL, GOAL_Y, TEAMS, TUNE } from './config.js';
+import { PITCH, GOAL_Y, TEAMS, TUNE } from './config.js';
 import { FONT } from './fonts.js';
 import { tr } from './i18n.js';
 import { ART } from './art.js';
 import { buildCrowdPano, bobCrowdPano } from './crowdPano.js';
-import { makeGhostTrail, syncGhostTrail } from './ballGhosts.js';
+import { buildGoalRig, GOAL_RIG_DEBUG } from './goalRig.js';
+import { makeMatchBall, MATCH_BALL_R, MATCH_BALL_DEBUG } from './matchBall.js';
+import { syncCometTrail } from './cometTrail.js';
 import { SPRITES, spritesReady, spriteKeyFor } from './sprites.js';
 
 // 2D pitch pixels -> world units. The 2D pitch is 1140 x 560 px centred on
@@ -23,9 +25,6 @@ const toX = (px) => (px - 640) * S;
 const toZ = (py) => (py - GOAL_Y) * S;
 const PITCH_W = PITCH.w * S; // 114
 const PITCH_D = PITCH.h * S; // 56
-const MOUTH_HALF = GOAL.half * S; // 6.2
-const NET_DEPTH = GOAL.depth * S; // 2.6
-const GOAL_H = 3.6; // crossbar height, ~1:3.4 against the 12.4 mouth
 
 const INK = 0x101828;
 const PALETTE = ['#F43F5E', '#F59E0B', '#38BDF8', '#A78BFA', '#FDE68A', '#F8FAFC', '#34D399'];
@@ -153,16 +152,6 @@ function pitchTexture() {
   }, 1024, 512);
 }
 
-function netTexture() {
-  return textTexture((g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(255,255,255,0.85)';
-    g.lineWidth = 2;
-    for (let x = 0; x <= w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-    for (let y = 0; y <= h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-  }, 128, 64);
-}
-
 // --- stadium ----------------------------------------------------------------
 
 function mulberry(seed) {
@@ -194,46 +183,6 @@ function buildGround(scene) {
   pitch.rotation.x = -Math.PI / 2;
   pitch.receiveShadow = true;
   scene.add(pitch);
-}
-
-function buildGoal(scene, side) {
-  // side -1: home goal at the left end (x = -57); +1: away goal at the right.
-  const g = new THREE.Group();
-  const gx = side * PITCH_W / 2;
-  const dir = -side; // the net hangs outward, away from the pitch
-  const postMat = toon('#FFFFFF');
-  const postGeo = new THREE.CylinderGeometry(0.32, 0.32, GOAL_H, 10);
-  for (const z of [-MOUTH_HALF, MOUTH_HALF]) {
-    const post = new THREE.Mesh(postGeo, postMat);
-    post.position.set(0, GOAL_H / 2, z);
-    post.castShadow = true;
-    g.add(post);
-  }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, MOUTH_HALF * 2, 10), postMat);
-  bar.rotation.x = Math.PI / 2;
-  bar.position.set(0, GOAL_H, 0);
-  bar.castShadow = true;
-  g.add(bar);
-  // Net: back + roof + two sides, one grid texture.
-  const netMat = new THREE.MeshBasicMaterial({
-    map: netTexture(), transparent: true, opacity: 0.55, side: THREE.DoubleSide,
-  });
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(MOUTH_HALF * 2, GOAL_H), netMat);
-  back.position.set(dir * NET_DEPTH, GOAL_H / 2, 0);
-  back.rotation.y = Math.PI / 2;
-  g.add(back);
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(NET_DEPTH, MOUTH_HALF * 2), netMat);
-  roof.rotation.x = -Math.PI / 2;
-  roof.position.set(dir * NET_DEPTH / 2, GOAL_H, 0);
-  g.add(roof);
-  for (const z of [-MOUTH_HALF, MOUTH_HALF]) {
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(NET_DEPTH, GOAL_H), netMat);
-    wall.position.set(dir * NET_DEPTH / 2, GOAL_H / 2, z);
-    g.add(wall);
-  }
-  g.position.x = gx;
-  scene.add(g);
-  return g;
 }
 
 function buildStands(scene) {
@@ -551,53 +500,26 @@ function syncSpritePlayer(g, pl, ps) {
   } else {
     spr.scale.set(Math.min(SPRITE_W_MAX, SPRITE_H * art.aspect), SPRITE_H, 1);
   }
+  // Run lean: the figure tilts forward into its run, so even a frozen
+  // frame reads as motion in a direction. Live players lean from
+  // their velocity; a staged preset (frozen, vx = 0) leans from the
+  // explicit pl.lean the preset sets (-0.12 leans right, +0.12 leans
+  // left). Keepers never lean — the stand pose is front-facing and
+  // the dive is already horizontal. The sprite pivots on its feet
+  // (center 0.5, 0), so the lean reads as a forward pitch, not a spin.
+  let lean = 0;
+  if (!diving && (key === 'home' || key === 'away')) {
+    const spd = Math.hypot(pl.vx, pl.vy);
+    if (spd > 12) {
+      lean = (pl.vx < 0 ? 1 : -1) * Math.min(0.14, spd * 0.0006);
+    } else if (pl.lean) {
+      lean = pl.lean;
+    }
+  }
+  spr.material.rotation = lean;
   chip.scale.set(7.2 / ps, 1.8 / ps, 1);
   chip.position.y = diving ? 3.2 : 5.6;
   g.userData.spriteKey = key;
-}
-
-function makeToonBall() {
-  const g = new THREE.Group();
-  const tex = textTexture((c, w, h) => {
-    c.fillStyle = '#FFFFFF';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = '#101828';
-    // Pentagon patches scattered across the wrap.
-    const spots = [[64, 32], [192, 24], [128, 64], [32, 96], [224, 96], [96, 112], [176, 118]];
-    for (const [cx, cy] of spots) {
-      c.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
-        const px = cx + Math.cos(a) * 13, py = cy + Math.sin(a) * 13;
-        if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
-      }
-      c.closePath();
-      c.fill();
-    }
-  }, 256, 128);
-  const ball = new THREE.Mesh(
-    new THREE.SphereGeometry(0.95, 24, 18),
-    new THREE.MeshToonMaterial({ map: tex, gradientMap: GRADIENT }),
-  );
-  ball.castShadow = true;
-  rimmed(ball, 1.10);
-  g.add(ball);
-  // Blob shadow on the ground: shrinks and fades as the ball rises.
-  const blob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.95, 20),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
-  );
-  blob.rotation.x = -Math.PI / 2;
-  blob.position.y = 0.03;
-  g.add(blob);
-  // Speed trail: six fading ghost balls strung behind the real one.
-  // The old 1px line was invisible at screenshot scale; the ghosts
-  // read as motion even in a frozen preset frame.
-  const ghosts = makeGhostTrail(g);
-  g.userData.ball = ball;
-  g.userData.blob = blob;
-  g.userData.ghosts = ghosts;
-  return g;
 }
 
 // --- stage: init + per-frame sync -------------------------------------------
@@ -640,8 +562,9 @@ export function initStage(canvas) {
   scene.add(sun);
 
   buildGround(scene);
-  buildGoal(scene, -1);
-  buildGoal(scene, 1);
+  buildGoalRig(scene, -1);
+  buildGoalRig(scene, 1);
+  window.__goalRig = GOAL_RIG_DEBUG;
   buildStands(scene);
   // The stands wear the crowd panorama now: real people, flags and
   // banners instead of the coloured dots, which read as confetti at
@@ -671,7 +594,8 @@ export function initStage(canvas) {
 
   const playerLayer = new THREE.Group();
   scene.add(playerLayer);
-  const ballGroup = makeToonBall();
+  const ballGroup = makeMatchBall();
+  window.__matchBall = MATCH_BALL_DEBUG;
   scene.add(ballGroup);
 
   stage = {
@@ -749,10 +673,13 @@ function syncBall(state) {
   const { ball } = state;
   const g = stage.ballGroup;
   const h = Math.max(0, ball.z) * S;
-  g.position.set(toX(ball.x), 0.95 + h, toZ(ball.y));
   // Cover framing: the ball scales up with the players so it reads at
-  // speed instead of vanishing into the grass.
+  // speed instead of vanishing into the grass. The group's height is
+  // the scaled radius, so the ball rests ON the grass instead of
+  // sinking into it (the v9 ball sat half-buried in the cover).
   const bs = state.camMode === 'medium' ? 1.5 : 1;
+  const restY = MATCH_BALL_R * bs;
+  g.position.set(toX(ball.x), restY + h, toZ(ball.y));
   g.userData.ball.scale.setScalar(bs);
   g.userData.ball.rotation.y += 0.02 + Math.hypot(ball.vx, ball.vy) * S * 0.002;
   // Blob shadow: smaller and fainter the higher the ball flies. It is a
@@ -760,8 +687,8 @@ function syncBall(state) {
   const shrink = Math.max(0.45, 1 - h / 9);
   g.userData.blob.scale.setScalar(shrink * bs);
   g.userData.blob.material.opacity = 0.35 * shrink;
-  g.userData.blob.position.set(0, 0.03 - (0.95 + h), 0);
-  // Ghost trail: the ball's recent positions, newest first, as local
+  g.userData.blob.position.set(0, 0.03 - (restY + h), 0);
+  // Comet trail: the ball's recent positions, newest first, as local
   // points. Older points sit lower (the ball rose since it was there),
   // so the trail reads as a rising shot. Shown only while the ball
   // really flies; in a frozen preset the seeded trail history makes it
@@ -769,20 +696,20 @@ function syncBall(state) {
   const speed = Math.hypot(ball.vx, ball.vy);
   const pts = ball.trail || [];
   const local = [];
-  const drop = 1 + h * 0.6 - (0.95 + h);
-  for (let i = 0; i < 6; i++) {
+  const drop = 1 + h * 0.6 - (restY + h);
+  for (let i = 0; i < 7; i++) {
     const p = pts[pts.length - 1 - i];
     if (p && speed > 240) {
       local.push({
         x: toX(p.x) - toX(ball.x),
-        y: drop * (i / 5),
+        y: drop * (i / 6),
         z: toZ(p.y) - toZ(ball.y),
       });
     } else {
       local.push(null);
     }
   }
-  syncGhostTrail(g.userData.ghosts, local, speed > 240);
+  syncCometTrail(g.userData.comet, local, speed > 240);
 }
 
 function syncCrowd(state) {

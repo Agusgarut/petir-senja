@@ -98,25 +98,45 @@ function updatePress(state, pl, dt) {
     Math.hypot(a.x - carrier.x, a.y - carrier.y) - Math.hypot(b.x - carrier.x, b.y - carrier.y));
   const pressing = sorted.slice(0, pressN).includes(pl);
   if (pressing) {
-    const lead = 14;
-    movePlayer(pl, carrier.x + carrier.vx * 0.08 + lead * (carrier.face || 1) * 0.2, carrier.y, dt, pl.stamina > 40);
+    // Cut the carrier off: run at where he will be, not where he is.
+    // The old target (carrier + 0.08s of his velocity + a 3px nudge)
+    // trailed him forever when he sprinted away.
+    const ix = carrier.x + carrier.vx * 0.25;
+    const iy = carrier.y + carrier.vy * 0.25;
+    movePlayer(pl, ix, iy, dt, pl.stamina > 40);
   } else {
-    const tx = pl.hx + (ball.x - (PITCH.x + PITCH.w / 2)) * 0.35;
-    const ty = pl.hy + (ball.y - GOAL_Y) * 0.3;
-    movePlayer(pl, tx, ty, dt, false);
+    // Hold goal-side: a point between the ball and your own goal, in
+    // your own lane, blended with your home anchor. Never an empty
+    // corner, never away from the play.
+    const gx = ownGoalX(pl.team);
+    const tx = ball.x + (gx - ball.x) * 0.4;
+    const ty = GOAL_Y + (ball.y - GOAL_Y) * 0.4;
+    movePlayer(pl, pl.hx * 0.5 + tx * 0.5, pl.hy * 0.5 + ty * 0.5, dt, false);
   }
 }
 
 function updateChase(state, pl, dt) {
   const { ball } = state;
-  // Loose ball: nearest chases, others shape up.
+  // Loose ball: the nearest player chases, everyone else converges.
+  // The old non-chaser shape drift (hx + 0.3 * ball offset) sent
+  // players back toward their anchors — away from a loose ball at
+  // their end. Now every outfielder's target is closer to the ball
+  // than they are, so nobody ever runs away from a loose ball.
   const chaser = nearestToBall(state.players, pl.team, ball);
   if (chaser === pl) {
-    movePlayer(pl, ball.x, ball.y, dt, true);
+    // Intercept: run at where the ball will be, not where it is. A
+    // rolling ball outruns a chaser who only aims at its current spot.
+    const d = Math.hypot(ball.x - pl.x, ball.y - pl.y);
+    const t = Math.min(0.8, d / TUNE.sprintSpeed);
+    movePlayer(pl, ball.x + ball.vx * t, ball.y + ball.vy * t, dt, true);
   } else {
-    const tx = pl.hx + (ball.x - (PITCH.x + PITCH.w / 2)) * 0.3;
-    const ty = pl.hy + (ball.y - GOAL_Y) * 0.25;
-    movePlayer(pl, tx, ty, dt, false);
+    // Converge: a spot on the ball's side of your home anchor, no
+    // farther than half your current distance from the ball. You
+    // close in while keeping your side of the shape.
+    const dx = pl.hx - ball.x, dy = pl.hy - ball.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const hold = Math.min(170, Math.hypot(pl.x - ball.x, pl.y - ball.y) * 0.5);
+    movePlayer(pl, ball.x + (dx / d) * hold, ball.y + (dy / d) * hold, dt, false);
   }
 }
 
