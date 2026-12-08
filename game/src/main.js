@@ -7,7 +7,9 @@ import { W, H, PITCH, GOAL, GOAL_Y, TEAMS, TUNE, MATCH_REAL_SECONDS } from './co
 import { makePlayers, resetPositions, movePlayer } from './players.js';
 import { makeBall, resetBallKickoff, updateBall, checkOutOfPlay, kickBall } from './ball.js';
 import { updateAI, nearestToBall, bestPassTarget, passTo, shootAtGoal } from './ai.js';
-import { triggerSpecial, updateSpecial, drawSpecial } from './special.js';
+import { triggerSpecial, updateSpecial } from './special.js';
+import { drawCinema } from './cinema.js';
+import { drawMatchFrame } from './hud3.js';
 import { makeCrowd, updateCrowd, crowdCheer, crowdGroan, crowdWave } from './crowd.js';
 import { drawHUD, gameClock } from './hud.js';
 import { makeInput, moveVector, consumePress, clearPresses } from './input.js';
@@ -48,6 +50,8 @@ export function newState() {
     blinkT: 0,
     events: [],
     shotFrozen: false,
+    camMode: 'close', // camera framing: 'close' live play, 'medium' cover,
+    // 'wide' goal/fulltime — see stage3d.js
     stats: {
       shots: { home: 0, away: 0 },
       passes: { home: 0, away: 0 },
@@ -284,8 +288,10 @@ function update(dt) {
 
 function render() {
   // The 3D stadium first (shake now moves the camera, inside stage3d),
-  // then the 2D overlay: confetti, the manga special, the HUD. The overlay
-  // canvas is cleared every frame so the 3D scene shows through.
+  // then the 2D overlay: confetti, the cinematic special, the HUD. The
+  // overlay canvas is cleared every frame so the 3D scene shows through.
+  // Live match frames use the new reference-layout HUD (hud3.js); the
+  // title and FULL TIME screens keep the old hud.js.
   drawStage3D(state);
   ctx.clearRect(0, 0, W, H);
   if (state.confetti) {
@@ -298,8 +304,9 @@ function render() {
       ctx.restore();
     }
   }
-  drawSpecial(ctx, state);
-  drawHUD(ctx, state);
+  drawCinema(ctx, state);
+  if (state.phase === 'play') drawMatchFrame(ctx, state);
+  else drawHUD(ctx, state);
 }
 
 function frame(now) {

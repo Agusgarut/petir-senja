@@ -1,0 +1,329 @@
+// PETIR SENJA — hud3.js
+// One job: the match HUD in the reference layout — top-left scoreboard
+// with a huge blocky clock, top-centre segmented PETIR gauge, top-right
+// face panel with a speech line, and a bottom action bar of four manga
+// panels with small character portraits. Everything is drawn by this
+// code (faces by face.js). Title and FULL TIME screens stay in hud.js;
+// this file only draws the live match frame.
+
+import { W, H, TEAMS } from './config.js';
+import { gameClock } from './hud.js';
+import { drawAnimeFace } from './face.js';
+
+const INK = '#101828';
+const PAPER = '#FFF6DB';
+
+// --- top-left scoreboard -----------------------------------------------------
+
+function drawScoreboard(ctx, state) {
+  // White angled panel with halftone dots, top-left.
+  ctx.fillStyle = PAPER;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(576, 0);
+  ctx.lineTo(534, 118);
+  ctx.lineTo(0, 152);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  // Halftone dots on the paper.
+  ctx.fillStyle = 'rgba(16,24,40,0.12)';
+  for (let hx = 12; hx < 540; hx += 18) {
+    for (let hy = 10; hy < 140; hy += 18) {
+      ctx.beginPath();
+      ctx.arc(hx, hy, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Team names with the score block between them.
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = INK;
+  ctx.font = '900 24px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(TEAMS.home.name, 22, 30);
+  ctx.textAlign = 'right';
+  ctx.fillText(TEAMS.away.name, 548, 30);
+  // Black score block.
+  ctx.fillStyle = INK;
+  ctx.fillRect(238, 10, 108, 42);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 30px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${state.score.home} - ${state.score.away}`, 292, 32);
+  // The huge blocky clock.
+  ctx.font = '900 64px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 9;
+  ctx.strokeText(gameClock(state), 24, 100);
+  ctx.fillStyle = INK;
+  ctx.fillText(gameClock(state), 24, 100);
+}
+
+// --- top-centre PETIR gauge --------------------------------------------------
+
+function drawGauge(ctx, state) {
+  // Slanted dark panel, top-centre.
+  const x0 = 596, y0 = 12, gw = 420, gh = 46;
+  ctx.fillStyle = '#0B1E3A';
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x0 + gw, y0);
+  ctx.lineTo(x0 + gw - 22, y0 + gh);
+  ctx.lineTo(x0 - 22, y0 + gh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  // Label + lightning bolt.
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 24px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PETIR', x0 + 14, y0 + gh / 2 + 1);
+  drawBolt(ctx, x0 + 96, y0 + gh / 2, 15, '#FFD23F');
+  // Eight segments: filled cyan for the home meter, gold when full.
+  const segW = 30, segGap = 5, sx = x0 + 122, sy = y0 + 11, sh = 24;
+  const filled = Math.round((state.meter.home / 100) * 8);
+  const ready = state.meter.home >= 100;
+  for (let i = 0; i < 8; i++) {
+    const on = i < filled;
+    ctx.fillStyle = on ? (ready ? '#FFD23F' : '#38BDF8') : 'rgba(255,255,255,0.16)';
+    ctx.fillRect(sx + i * (segW + segGap), sy, segW, sh);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx + i * (segW + segGap), sy, segW, sh);
+  }
+  if (ready) {
+    ctx.fillStyle = '#FFD23F';
+    ctx.font = '900 16px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SIAP! TEKAN E', x0 + gw / 2, y0 + gh + 18);
+  }
+  // Away meter: one thin bar underneath.
+  const ax = x0 + 8, ay = y0 + gh + 30, aw = gw - 16, ah = 9;
+  ctx.fillStyle = 'rgba(11,30,58,0.85)';
+  ctx.fillRect(ax - 3, ay - 12, aw + 6, ah + 20);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 10px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('PETIR BADAI BIRU', ax, ay - 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(ax, ay, aw, ah);
+  ctx.fillStyle = '#2563EB';
+  ctx.fillRect(ax, ay, aw * Math.max(0, Math.min(1, state.meter.away / 100)), ah);
+}
+
+function drawBolt(ctx, x, y, h, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + 0.1 * h, y - 0.5 * h);
+  ctx.lineTo(x - 0.28 * h, y + 0.08 * h);
+  ctx.lineTo(x - 0.02 * h, y + 0.08 * h);
+  ctx.lineTo(x - 0.1 * h, y + 0.5 * h);
+  ctx.lineTo(x + 0.28 * h, y - 0.08 * h);
+  ctx.lineTo(x + 0.02 * h, y - 0.08 * h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// --- top-right face panel ----------------------------------------------------
+
+function speechLines(state) {
+  if (state.special) return ['FAJAR!', 'PERCAYA PADA', 'PETIRMU!'];
+  if (state.banner && state.banner.text && state.banner.text.startsWith('GOOOL')) {
+    return ['GOOOL!', 'ITU BARU', 'PETIR!'];
+  }
+  if (state.meter.home >= 100) return ['PETIR SIAP!', 'TEKAN E!'];
+  return ['AYO FAJAR!', 'GAS TERUS!'];
+}
+
+function drawFacePanel(ctx, state) {
+  const px = 1044, py = 10, pw = 226, ph = 138;
+  ctx.save();
+  ctx.translate(px + pw / 2, py + ph / 2);
+  ctx.rotate(-0.02);
+  ctx.translate(-pw / 2, -ph / 2);
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, pw, ph);
+  ctx.fillStyle = 'rgba(16,24,40,0.12)';
+  for (let hx = 8; hx < pw; hx += 15) {
+    for (let hy = 8; hy < ph; hy += 15) {
+      ctx.beginPath();
+      ctx.arc(hx, hy, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(0, 0, pw, ph);
+  // FAJAR close-up on the left.
+  drawAnimeFace(ctx, 62, 78, 104, 'shout', { kit: TEAMS.home.kit, trim: TEAMS.home.trim });
+  // Speech bubble on the right.
+  const lines = speechLines(state);
+  const bx = 118, by = 16, bw = 98, bh = 34 + lines.length * 24;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(bx + 10, by);
+  ctx.lineTo(bx + bw - 10, by);
+  ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + 10);
+  ctx.lineTo(bx + bw, by + bh - 10);
+  ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - 10, by + bh);
+  ctx.lineTo(bx + 30, by + bh);
+  ctx.lineTo(bx + 12, by + bh + 14); // tail toward the face
+  ctx.lineTo(bx + 18, by + bh);
+  ctx.lineTo(bx + 10, by + bh);
+  ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - 10);
+  ctx.lineTo(bx, by + 10);
+  ctx.quadraticCurveTo(bx, by, bx + 10, by);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = '900 15px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  lines.forEach((ln, i) => ctx.fillText(ln, bx + bw / 2, by + 26 + i * 24));
+  ctx.restore();
+}
+
+// --- bottom action bar -------------------------------------------------------
+
+const ACTIONS = [
+  { key: '[D]', name: 'DRIBBLING', hint: 'WASD', color: '#2563EB', expr: 'grin' },
+  { key: '[P]', name: 'PASS', hint: 'SPACE', color: '#2563EB', expr: 'calm' },
+  { key: '[S]', name: 'SPECIAL SHOT', hint: 'E', color: '#E11D48', expr: 'shout', special: true },
+  { key: '[T]', name: 'TACKLE', hint: 'SHIFT', color: '#2563EB', expr: 'fierce' },
+];
+
+function drawActionBar(ctx, state) {
+  const y0 = H - 104, ph = 94, pw = 305, gap = 6;
+  const ready = state.meter.home >= 100;
+  ACTIONS.forEach((a, i) => {
+    const x = 20 + i * (pw + gap);
+    ctx.save();
+    // Slanted panel: top edge shifted right.
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y0);
+    ctx.lineTo(x + pw, y0);
+    ctx.lineTo(x + pw - 10, y0 + ph);
+    ctx.lineTo(x, y0 + ph);
+    ctx.closePath();
+    const dimmed = a.special && !ready;
+    ctx.fillStyle = dimmed ? '#7A1020' : a.color;
+    ctx.fill();
+    ctx.strokeStyle = a.special && ready ? '#FFD23F' : '#FFFFFF';
+    ctx.lineWidth = a.special && ready ? 5 : 3.5;
+    ctx.stroke();
+    if (a.special && ready) {
+      ctx.save();
+      ctx.shadowColor = '#FFD23F';
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Portrait on the right: a small canvas-drawn teammate face.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + pw - 108, y0 + 4, 100, ph - 8);
+    ctx.clip();
+    drawAnimeFace(ctx, x + pw - 56, y0 + ph / 2 + 14, 76, a.expr, {
+      kit: TEAMS.home.kit, trim: TEAMS.home.trim,
+    });
+    ctx.restore();
+    // Label + key hint on the left.
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 21px Arial, sans-serif';
+    ctx.fillText(`${a.key} ${a.name}`, x + 14, y0 + 34);
+    ctx.font = '700 13px Arial, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText(a.hint, x + 14, y0 + 64);
+    if (a.special) {
+      // Charge bar along the panel's bottom edge.
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(x + 14, y0 + ph - 16, pw - 140, 7);
+      ctx.fillStyle = ready ? '#FFD23F' : '#38BDF8';
+      ctx.fillRect(x + 14, y0 + ph - 16, (pw - 140) * Math.max(0, Math.min(1, state.meter.home / 100)), 7);
+      if (ready) {
+        ctx.fillStyle = '#FFD23F';
+        ctx.font = '900 14px Arial, sans-serif';
+        ctx.fillText('SIAP!', x + 14, y0 + ph - 26);
+      }
+    }
+    ctx.restore();
+  });
+}
+
+// --- stamina + banner ---------------------------------------------------------
+
+function drawStamina(ctx, state) {
+  const pl = state.controlled;
+  if (!pl || state.phase !== 'play') return;
+  const x = 24, y = 162, w = 260, h = 12;
+  ctx.fillStyle = 'rgba(11,30,58,0.85)';
+  ctx.fillRect(x - 6, y - 18, w + 12, h + 26);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 11px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(`STAMINA  ${pl.name} #${pl.num}`, x, y - 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = pl.stamina > 30 ? '#4ADE80' : '#F43F5E';
+  ctx.fillRect(x, y, w * (pl.stamina / 100), h);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
+}
+
+function drawBanner3(ctx, banner) {
+  const alpha = Math.min(1, banner.t * 2);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const bw = 560, bh = 70;
+  const bx = (W - bw) / 2, by = 168;
+  ctx.fillStyle = banner.color || '#E11D48';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(bx + 20, by);
+  ctx.lineTo(bx + bw - 20, by);
+  ctx.lineTo(bx + bw, by + bh / 2);
+  ctx.lineTo(bx + bw - 20, by + bh);
+  ctx.lineTo(bx + 20, by + bh);
+  ctx.lineTo(bx, by + bh / 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 32px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(banner.text, W / 2, by + bh / 2 + 1);
+  if (banner.sub) {
+    ctx.font = '700 15px Arial, sans-serif';
+    ctx.fillText(banner.sub, W / 2, by + bh + 22);
+  }
+  ctx.restore();
+}
+
+export function drawMatchFrame(ctx, state) {
+  drawScoreboard(ctx, state);
+  drawGauge(ctx, state);
+  // The cinematic special draws its own face panel; the HUD one stays
+  // out of the way while it plays, or the two faces collide.
+  if (!state.special) drawFacePanel(ctx, state);
+  drawStamina(ctx, state);
+  drawActionBar(ctx, state);
+  if (state.banner && state.banner.t > 0) drawBanner3(ctx, state.banner);
+}

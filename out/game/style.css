@@ -1,0 +1,40 @@
+/* PETIR SENJA — style.css: page chrome only. The game draws itself on canvas. */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #071426; }
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Arial, Helvetica, sans-serif;
+}
+main { text-align: center; padding: 12px; }
+/* The two canvases share one box: the 3D scene below, the 2D overlay
+   exactly on top of it, letting the pointer through to the game. */
+.stage { position: relative; display: inline-block; line-height: 0; }
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* Only the 3D canvas carries the gold frame; the overlay stays invisible
+   except for what it draws, so the frame is never doubled. */
+#game {
+  display: block;
+  width: min(1280px, 96vw);
+  height: auto;
+  border: 4px solid #FFD23F;
+  border-radius: 6px;
+  background: #0B1E3A;
+  cursor: crosshair;
+}
+#hud {
+  width: min(1280px, 96vw);
+  height: auto;
+}
+.hint {
+  color: #F8FAFC;
+  font-size: 14px;
+  margin: 10px 0 0;
+  opacity: 0.9;
+}

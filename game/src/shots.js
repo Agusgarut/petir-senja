@@ -17,6 +17,7 @@ export function applyShotPreset(state, name) {
 
   if (name === 'cover') {
     state.phase = 'play';
+    state.camMode = 'medium'; // both goals in frame, players ~50px tall
     state.clock = 31; // ~23'
     state.score = { home: 0, away: 0 };
     ball.x = PITCH.x + PITCH.w * 0.58; ball.y = GOAL_Y - 40;
@@ -32,6 +33,7 @@ export function applyShotPreset(state, name) {
     state.events.push({ type: 'note', team: 'home', t: 0 });
   } else if (name === 'special') {
     state.phase = 'play';
+    state.camMode = 'close'; // the cinematic frame covers the screen
     state.clock = 72; // ~54'
     state.score = { home: 1, away: 0 };
     fw.x = PITCH.x + PITCH.w * 0.62; fw.y = GOAL_Y - 30;
@@ -45,13 +47,15 @@ export function applyShotPreset(state, name) {
     state.crowd.wave = 1;
   } else if (name === 'goal') {
     state.phase = 'play';
+    state.camMode = 'wide'; // celebration across the full pitch
     state.clock = 88; // ~66'
     state.score = { home: 1, away: 0 };
     ball.x = PITCH.x + PITCH.w - 14; ball.y = GOAL_Y + 6;
     ball.vx = 60; ball.vy = 0;
     fw.x = PITCH.x + PITCH.w - 120; fw.y = GOAL_Y - 60;
     mf.x = PITCH.x + PITCH.w - 200; mf.y = GOAL_Y + 80;
-    gkAway.x = PITCH.x + PITCH.w - 30; gkAway.y = GOAL_Y + 70;
+    // Keeper pulled in from the goal line so his name chip stays in frame.
+    gkAway.x = PITCH.x + PITCH.w - 50; gkAway.y = GOAL_Y + 70;
     gkAway.dive = 0.5; gkAway.diveX = -80; gkAway.diveY = 120;
     state.banner = { text: 'GOOOL!  ELANG SENJA!', sub: 'FAJAR #9 — tendangan keras dari luar kotak!', t: 2.2, color: '#E11D48' };
     state.crowd.energy = 1; state.crowd.mood = 1;
@@ -60,6 +64,7 @@ export function applyShotPreset(state, name) {
     state.controlled = fw;
   } else if (name === 'fulltime') {
     state.phase = 'fulltime';
+    state.camMode = 'wide';
     state.clock = 120;
     state.score = { home: 2, away: 1 };
     state.stats.shots = { home: 9, away: 7 };

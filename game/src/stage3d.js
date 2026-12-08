@@ -167,9 +167,10 @@ function mulberry(seed) {
 }
 
 function buildGround(scene) {
-  // Apron, then the striped pitch on top.
+  // Apron kept tight around the pitch (v3): the low broadcast camera
+  // already fills the frame, a wide dark apron only reads as dead space.
   const apron = new THREE.Mesh(
-    new THREE.PlaneGeometry(PITCH_W + 26, PITCH_D + 26),
+    new THREE.PlaneGeometry(PITCH_W + 16, PITCH_D + 16),
     toon('#1E7A38'),
   );
   apron.rotation.x = -Math.PI / 2;
@@ -227,7 +228,8 @@ function buildGoal(scene, side) {
 }
 
 function buildStands(scene) {
-  const standMat = toon('#24385C');
+  // Lighter navy so the crowd dots pop against the terrace at night.
+  const standMat = toon('#2E4A75');
   const mkStand = (w, d, x, z, tiltX, tiltZ) => {
     const s = new THREE.Mesh(new THREE.BoxGeometry(w, 15, d), standMat);
     s.position.set(x, 7, z);
@@ -250,8 +252,10 @@ function buildCrowd(scene) {
   // dots are flat bright (unlit) so they read as a crowd even at night,
   // and they sit on the slope surface: the stand top rises away from the
   // pitch, so a dot's height follows its depth (y = 12.6 + 0.332 * depth).
-  const COUNT = 1500;
-  const geo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+  // v3: more dots, bigger, deeper up the slope, and a centre bias so the
+  // middle of each stand reads as packed, not just the corners.
+  const COUNT = 2400;
+  const geo = new THREE.BoxGeometry(2.0, 2.0, 2.0);
   const mat = new THREE.MeshBasicMaterial({});
   const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -260,8 +264,11 @@ function buildCrowd(scene) {
   const col = new THREE.Color();
   for (let i = 0; i < COUNT; i++) {
     const edge = Math.floor(rnd() * 4); // 0 north, 1 south, 2 west, 3 east
-    const along = (rnd() - 0.5) * (PITCH_W + 60);
-    const depth = rnd() * 6; // how far up the slope, 0..6
+    // 40% of the crowd sits near the middle of its stand.
+    const along = rnd() < 0.4
+      ? (rnd() - 0.5) * (PITCH_W + 60) * 0.45
+      : (rnd() - 0.5) * (PITCH_W + 60);
+    const depth = rnd() * 9; // how far up the slope, 0..9
     const y = 12.6 + 0.332 * depth;
     let x, z;
     if (edge === 0) { x = along; z = -(PITCH_D / 2 + 13) - depth; }
@@ -278,26 +285,28 @@ function buildCrowd(scene) {
 }
 
 function buildFloodlights(scene) {
+  // Corner towers on the apron, low enough that the heads read inside
+  // the frame from the broadcast cameras; shafts made visible.
   const poleMat = toon('#1F2937');
   const headMat = new THREE.MeshBasicMaterial({ color: '#FFF7D6' });
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 30, 8), poleMat);
-      pole.position.set(sx * (PITCH_W / 2 + 30), 15, sz * (PITCH_D / 2 + 26));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 18, 8), poleMat);
+      pole.position.set(sx * 58, 9, sz * 30);
       scene.add(pole);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(7, 3.4, 1.2), headMat);
-      head.position.set(sx * (PITCH_W / 2 + 30), 31, sz * (PITCH_D / 2 + 26));
+      const head = new THREE.Mesh(new THREE.BoxGeometry(10, 4.5, 1.4), headMat);
+      head.position.set(sx * 58, 19, sz * 30);
       head.lookAt(0, 0, 0);
       scene.add(head);
       // A soft shaft of light toward the pitch.
       const shaft = new THREE.Mesh(
-        new THREE.ConeGeometry(9, 34, 12, 1, true),
+        new THREE.ConeGeometry(12, 30, 12, 1, true),
         new THREE.MeshBasicMaterial({
-          color: 0xFFF2CC, transparent: true, opacity: 0.05,
+          color: 0xFFF2CC, transparent: true, opacity: 0.14,
           blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
         }),
       );
-      shaft.position.set(sx * (PITCH_W / 2 + 18), 16, sz * (PITCH_D / 2 + 15));
+      shaft.position.set(sx * 38, 10, sz * 20);
       shaft.lookAt(0, 0, 0);
       shaft.rotateX(Math.PI / 2);
       scene.add(shaft);
@@ -493,9 +502,12 @@ export function initStage(canvas) {
   scene.background = new THREE.Color(0x0B1E3A);
   scene.fog = new THREE.Fog(0x0B1E3A, 150, 320);
 
-  const camera = new THREE.PerspectiveCamera(45, 1280 / 720, 0.1, 600);
-  camera.position.set(0, 68, 58);
-  camera.lookAt(0, 0, -3);
+  // Close broadcast camera: low and near, so the cel shading, the kits
+  // and the players actually read at screenshot size. The wide framing
+  // survives for the cover/goal/fulltime presets via state.camWide.
+  const camera = new THREE.PerspectiveCamera(50, 1280 / 720, 0.1, 600);
+  camera.position.set(0, 36, 42);
+  camera.lookAt(0, 0, -2);
 
   // Warm key light with shadows + cool sky fill, anime poster contrast.
   const hemi = new THREE.HemisphereLight(0x8FB8FF, 0x1E4D2B, 0.95);
@@ -658,15 +670,35 @@ export function drawStage3D(state) {
     stage.marker.rotation.y += 0.06;
   }
 
-  // Broadcast camera: high, slightly behind the home end, easing toward
-  // the ball so the action stays framed; shake on goals and specials.
+  // Broadcast camera, three framings. close: low and near for live play,
+  // so the kits and cel shading read. medium: the cover framing — far
+  // enough that both goals stay in frame, near enough that players read
+  // ~50px tall. wide: the full pitch for goal and fulltime. Frozen
+  // preset frames snap; live play eases the close camera toward the ball.
   const ballWX = toX(state.ball.x);
-  stage.camX += (ballWX * 0.18 - stage.camX) * 0.04;
+  const mode = state.camMode || 'close';
+  const CAMS = {
+    close: { y: 36, z: 42, fov: 50, lookY: 2, follow: 0.4 },
+    medium: { y: 55, z: 58, fov: 47, lookY: 2, follow: 0.3 },
+    wide: { y: 62, z: 56, fov: 45, lookY: 8, follow: 0 },
+  };
+  const cfg = CAMS[mode] || CAMS.close;
   const sh = state.shake || 0;
   const jx = (Math.random() - 0.5) * sh * 0.35;
   const jy = (Math.random() - 0.5) * sh * 0.2;
-  stage.camera.position.set(stage.camX + jx, 68 + jy, 58);
-  stage.camera.lookAt(stage.camX * 0.5, 0, -3);
+  if (state.shotFrozen) {
+    const tx = ballWX * cfg.follow;
+    stage.camera.position.set(tx + jx, cfg.y + jy, cfg.z);
+    stage.camera.fov = cfg.fov;
+    stage.camera.updateProjectionMatrix();
+    stage.camera.lookAt(tx * 0.5, cfg.lookY, -2);
+  } else {
+    stage.camX += (ballWX * 0.4 - stage.camX) * 0.04;
+    stage.camera.position.set(stage.camX + jx, 36 + jy, 42);
+    stage.camera.fov = 50;
+    stage.camera.updateProjectionMatrix();
+    stage.camera.lookAt(stage.camX * 0.6, 2, -2);
+  }
 
   stage.renderer.render(stage.scene, stage.camera);
 }

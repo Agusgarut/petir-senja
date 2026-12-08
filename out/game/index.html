@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PETIR SENJA — Anime Soccer Clash</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <!-- Two stacked canvases: #game is the WebGL canvas for the 3D stadium,
+       #hud floats on top of it for the 2D scoreboard, meters, manga panels
+       and banners. The overlay ignores the pointer, so mouse aim still
+       reaches the game canvas underneath. Both are 1280x720, the same size
+       as the screenshots, so nothing is ever rescaled. -->
+  <div class="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <canvas id="hud" width="1280" height="720"></canvas>
+  </div>
+  <p class="hint">PETIR SENJA — Anime Soccer Clash &nbsp;•&nbsp; ELANG SENJA vs BADAI BIRU &nbsp;•&nbsp; WASD gerak, SPACE umpan, X / klik tembak, SHIFT sprint, E Tendangan Petir</p>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
